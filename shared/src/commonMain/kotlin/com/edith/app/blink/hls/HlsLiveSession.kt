@@ -48,7 +48,7 @@ class HlsLiveSession(
     /** One line for the screen while the live view is being proven on a phone: what has come in from the camera, and why the feed ended if it did. */
     fun status(): String {
         val (bytes, segments, last) = lock.synchronized { Triple(bytesIn, segmentsCut, recent.joinToString(" ")) }
-        return "Camera: ${bytes / 1024} KB received, $segments segments cut" + (if (last.isEmpty()) "" else " (latest $last)") + (segmenter.streams.takeIf { it.isNotEmpty() }?.let { ". Stream: $it" + (if (segmenter.sent != it) " (sent: ${segmenter.sent.ifEmpty { "picture only" }})" else "") } ?: "") + (feed.ended.value?.let { ". Ended: $it" } ?: "")
+        return "Camera: ${bytes / 1024} KB received, $segments segments cut" + (if (last.isEmpty()) "" else " (latest $last)") + (segmenter.streams.takeIf { it.isNotEmpty() }?.let { ". Stream: $it" + (if (segmenter.sent != it) " (sent: ${segmenter.sent.ifEmpty { "picture only" }})" else "") } ?: "") + (segmenter.video.takeIf { it.isNotEmpty() }?.let { ". $it" } ?: "") + (feed.ended.value?.let { ". Ended: $it" } ?: "")
     }
 
     /** Stops reading the feed. */

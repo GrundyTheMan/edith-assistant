@@ -188,3 +188,71 @@ class TsSegmenterAudioTest {
 
     @Test fun allAudioPassesThroughUnchanged() = assertEquals(listOf(0, 0x100, 0x101, 0x102, 0x103), pidsOf(run(AudioKeep.All)))
 }
+
+/** Apple's player wants each segment to open on a key frame: once key frames are found, cuts are made at them, not at the PAT. */
+class TsSegmenterKeyFrameTest {
+    private fun pat(): ByteArray {
+        val p = ByteArray(188) { 0xff.toByte() }
+        p[0] = 0x47; p[1] = 0x40; p[2] = 0; p[3] = 0x10; p[4] = 0
+        byteArrayOf(0x00, 0xb0.toByte(), 13, 0, 1, 0xc1.toByte(), 0, 0, 0, 1, 0xe1.toByte(), 0, 0, 0, 0).copyInto(p, 5)
+        return p
+    }
+
+    private fun pmt(): ByteArray {
+        val p = ByteArray(188) { 0xff.toByte() }
+        p[0] = 0x47; p[1] = 0x41; p[2] = 0; p[3] = 0x10; p[4] = 0
+        val length = 9 + 5 + 4
+        byteArrayOf(2, (0xb0 or (length shr 8)).toByte(), length.toByte(), 0, 1, 0xc1.toByte(), 0, 0, 0xe1.toByte(), 1, 0xf0.toByte(), 0).copyInto(p, 5)
+        byteArrayOf(0x1b, 0xe1.toByte(), 0x01, 0xf0.toByte(), 0).copyInto(p, 17)
+        return p
+    }
+
+    /** The first packet of a video PES whose payload starts with [nal] (a start code, the NAL header and its bytes). */
+    private fun videoStart(nal: ByteArray): ByteArray {
+        val p = ByteArray(188) { 0 }
+        p[0] = 0x47; p[1] = 0x41; p[2] = 0x01; p[3] = 0x10
+        byteArrayOf(0, 0, 1, 0xe0.toByte(), 0, 0, 0x80.toByte(), 0, 0).copyInto(p, 4)   // PES header with no optional fields
+        nal.copyInto(p, 13)
+        return p
+    }
+
+    private val sps = byteArrayOf(0, 0, 1, 0x67, 100, 0, 40)
+    private val idr = byteArrayOf(0, 0, 1, 0x65, 1, 2, 3)
+    private val slice = byteArrayOf(0, 0, 1, 0x41, 1, 2, 3)
+
+    private fun inter(): ByteArray = ByteArray(188) { 0x55 }.also { it[0] = 0x47; it[1] = 0x01; it[2] = 0x01; it[3] = 0x10 }
+
+    @Test fun cutsAtTheKeyFrameNotAtThePat() {
+        var t = 0L
+        val s = TsSegmenter(now = { t })
+        s.push(pat() + pmt() + videoStart(sps) + inter())
+        t = 1_000; s.push(pat() + videoStart(slice))
+        t = 2_500
+        assertTrue(s.push(pat() + videoStart(slice)).isEmpty())       // a PAT after minMs, but no key frame: no cut once key frames are known
+        val out = s.push(videoStart(sps) + inter())
+        assertEquals(1, out.size)
+        // The next segment opens with the tables then the key frame.
+        t = 6_000
+        val next = s.push(videoStart(sps))[0].data
+        assertEquals(0x41, next[188 * 2 + 1].toInt() and 0x41)
+        assertEquals(7, next[188 * 2 + 13 + 3].toInt() and 0x1f)
+        assertEquals("profile 100 level 40", s.video.substringAfter(", ").substringAfter(", "))
+    }
+
+    @Test fun anIdrSliceCountsAsAKeyFrameAndTheLineSaysHowSegmentsWereCut() {
+        var t = 0L
+        val s = TsSegmenter(now = { t })
+        s.push(pat() + pmt() + videoStart(idr))
+        t = 3_000; s.push(videoStart(idr))
+        assertTrue(s.video.startsWith("Cuts: 1 at key frames (0 with parameter sets), 0 forced"))
+    }
+
+    @Test fun withoutKeyFramesItStillCutsAtTheMaximum() {
+        var t = 0L
+        val s = TsSegmenter(now = { t })
+        s.push(pat() + pmt() + videoStart(slice))
+        t = 6_500
+        assertEquals(1, s.push(inter()).size)
+        assertTrue(s.video.contains("1 forced"))
+    }
+}
