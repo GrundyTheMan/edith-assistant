@@ -66,7 +66,7 @@ Sizes: S under a day, M one to three days, L more. Each package is its own small
 | **A2 Pressure advance** | `PrinterCommand.PressureAdvance` (+ the 34th kind in the command tests), the Temperatures card control with the server's refusal text shown inline, `pressureAdvance`/`smoothTime` in the preset editor, "(adjusted)" for `timeLeftScale` | M | unit tests against the fake feed; owner: a preset applies the value (needs the real printer, with approval) |
 | **A3 Arrange** | the Today tab's `TodayOrder` pattern for the Printer page's cards (`printer_card_order`); Jarvis's collapse state stays as is | S | unit tests; owner: order survives a restart |
 | **A4 Print alerts (E12)** | `PrinterAlertWatcher`: loop `events(after, wait=20)`, one notification per event (id by seq), back off 5 s to 5 min, stop when off; `AlertPrefs.printer`, a Settings row, tap opens the Printer page. Android: the alerts service. iPhone: while the app is open (the foreground watcher), and **while closed through Jarvis's Apple push** once Jarvis sends printer events that way (Jarvis half, decision 3) | M | unit tests (dedupe, restart, backoff, switch off); owner: a finished print raises one notification |
-| **A5 Recordings (E13)** | a Recordings card: list with thumbnails, info, play (Android Media3 is present; the iPhone has `IosClipPlayer` for HTTP with headers), save to the phone through the system picker | M to L | unit tests; owner: a real time-lapse plays and saves; mobile-data size warning (decision 4) |
+| **A5 Recordings (E13)** | a Recordings card: list with thumbnails, info, play (Android Media3 is present; the iPhone has `IosClipPlayer` for HTTP with headers), save to the phone through the system picker | M to L | unit tests; owner: a real time-lapse plays and saves; mobile-data size warning (section 5, decision 4) |
 | **A6 Live camera and screen taps (E14)** | the MJPEG stream replaces snapshot polling while the card is open (fallback to snapshots on error); the printer-screen view with taps (`screenTap`, the letterboxed point mapping of Jarvis's `screenPoint`, Controls on, one tap in flight, a ring marks the tap) | L | unit tests for the mapping and the fallback; owner: the picture moves; a tap reaches the printer screen (needs the real printer, with approval) |
 
 ### Phase B: needs Jarvis routes first
@@ -76,10 +76,10 @@ Sizes: S under a day, M one to three days, L more. Each package is its own small
 | **B0 The spec** | none: write **part 16** of `jarvis-printer-feed-spec.md` in this repo: the routes and wire shapes below, the new event kinds, how each is gated (Controls, per-phone control), what stays `pc-only`. Reviewed by the owner before Jarvis starts. | none | S |
 | **B1 Calibration** | `GET /v1/printer/calibration` serving the existing `calibration()` result (drivers, probe, screws, endstops, boards, tuning); read on demand, rate-limited because drivers are read over their wire | Calibration card (read-only values first); the bed-leveling helper after it: a guided run through the existing `macro` command (confirm sheet, not while printing), the per-screw turns, a phone-local history of the worst deviation | M + M |
 | **B2 Checks** | include `checks: [{level, text}]` in the answer of a new `GET /v1/printer/checks` (state + calibration), the same list the PC shows | warnings on the Print button's confirm sheet, the Status card and before Restart / Firmware restart; never blocking | S + S |
-| **B3 Maintenance, costs, outcomes** | `GET /v1/printer/tracking` (intervals, done marks, price per kg, watts, history insights); a write route only if the owner chooses to allow it (decision 1) | Maintenance card; History shows how prints ended, the cost and the insights | M + M |
-| **B4 More alert kinds** | add `bed-cool`, `driver`, `watch-problem`, `queue-reminder` to the events list and `GET /v1/printer/history/{id}/picture` (the kept last picture); an Apple-push mapping for them (decision 3) | notification wording and channel per kind, the picture on the History row and in the notification, Settings switches per kind | M + M |
+| **B3 Maintenance, costs, outcomes** | `GET /v1/printer/tracking` (intervals, done marks, price per kg, watts, history insights); a write route yes: the owner decided the phone may change prices and marks (section 5) | Maintenance card; History shows how prints ended, the cost and the insights | M + M |
+| **B4 More alert kinds** | add `bed-cool`, `driver`, `watch-problem`, `queue-reminder` to the events list and `GET /v1/printer/history/{id}/picture` (the kept last picture); an Apple-push mapping for them (decided: yes, every kind, see section 5) | notification wording and channel per kind, the picture on the History row and in the notification, Settings switches per kind | M + M |
 | **B5 Print watch (read-only)** | include the watch's state (on, model, last verdict) in the printer's shared entry | a status line on the Status card; turning it on stays on the PC | S + S |
-| **B6 Queue reminder** | emit the reminder as an event (B4); a settable time only if decision 2 allows | show it on the Queue card | S + S |
+| **B6 Queue reminder** | emit the reminder as an event (B4); PC only by default (section 5, decision 2) | show it on the Queue card | S + S |
 | **B7 Chat** | none | `printer_history` and `printer_calibration` read-only tools over the B1 and B3 routes; richer `printer_status` | S |
 
 ### Phase C: closing
@@ -92,13 +92,17 @@ Sizes: S under a day, M one to three days, L more. Each package is its own small
 
 A1, A2, A3 (small, visible, no dependencies) -> B0 (the spec, so Jarvis can start in parallel) -> A4 (alerts) -> A5, A6 while Jarvis builds B1 to B4 -> B1, B2 -> B3, B4 -> B5 to B7 -> C. A1 to A6 can ship as dev builds one by one; nothing waits for Phase B.
 
-## 5. Decisions needed from the owner
+## 5. Decisions
 
-1. **Can the phone change prices and maintenance marks (B3 write), or only read them?** Jarvis keeps them `pc-only` on purpose. Recommendation: read-only at first, "Mark done" and prices later if wanted.
-2. **Queue reminder: set on the PC only, or also from the phone?** Recommendation: PC only; the phone receives it.
-3. **Alerts while Edith is closed:** the Android alerts service can poll `events` (it needs a connection to the PC, so Tailscale when away). On the iPhone, only Jarvis sending an Apple push works while the app is closed. Do you want Jarvis to send printer events as pushes too (the camera-alert push is built)? Recommendation: yes, for finished, failed and Klipper stopped only; the rest in the app.
-4. **Recordings and the live stream away from home use mobile data.** Recommendation: recordings are listed always, downloaded only on tap with the size shown; the stream starts only when the card is opened and stops when it is closed.
-5. **Order.** The suggested order above puts the small fixes first and the live stream and screen taps last. Say if you would rather have recordings or alerts first.
+**Answered by the owner (28 November):**
+1. **The phone may change prices and maintenance marks** (B3 write). Jarvis therefore needs a write route for them (`POST /v1/printer/tracking`), gated like the other settings routes (a paired phone Jarvis allows to control, with the same validation the PC page uses); Edith gets an editor for the filament price, the printer's watts and each upkeep interval, and a "Done" button per item. B3's Jarvis side and Edith side both grow by one write path.
+3. **Printer events should ideally be Apple pushes.** So Jarvis sends **every** printer event kind to the iPhone as an Apple push while Edith is closed (the camera-alert push, `fff3dc3`, is the pattern), not only finished, failed and Klipper stopped: finished, failed, paused, Klipper stopped, error, bed cooled, driver fault, print-watch problem and queue reminder, each with its own switch in Settings (all off until switched on, like the camera alerts). Android keeps the events poll in its alerts service. A4 and B4 are changed to match: A4 adds the iPhone push registration for printer events and the Settings switches; B4 includes the Jarvis push mapping for all kinds and the picture reference in the push.
+
+**Not yet answered; I will use these defaults unless told otherwise:**
+2. **Queue reminder:** set on the PC only; the phone receives it as a push.
+4. **Recordings and the live stream away from home:** recordings are listed always and downloaded only on tap with the size shown; the stream starts only when its card is open and stops when it is closed.
+5. **Order:** as suggested in section 4 (small fixes first, the live stream and screen taps last).
+
 
 ## 6. What this plan cannot promise
 
