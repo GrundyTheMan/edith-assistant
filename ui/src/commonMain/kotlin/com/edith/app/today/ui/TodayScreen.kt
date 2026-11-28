@@ -1,7 +1,14 @@
 package com.edith.app.today.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.edith.app.home.ui.LiveUi
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -19,11 +26,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -39,16 +43,12 @@ import com.edith.app.accounts.ui.CalendarUi
 import com.edith.app.accounts.ui.MailUi
 import com.edith.app.accounts.ui.TodoUi
 import com.edith.app.alerts.Alert
-import com.edith.app.core.error.AppError
-import com.edith.app.core.error.Outcome
 import com.edith.app.core.time.formatPattern
 import com.edith.app.home.Capability
 import com.edith.app.home.DeviceType
-import com.edith.app.home.Home
 import com.edith.app.home.HomeDevice
 import com.edith.app.home.PrintState
 import com.edith.app.today.TodayOrder
-import kotlinx.coroutines.launch
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -162,7 +162,7 @@ private class Arrange(val up: (() -> Unit)?, val down: (() -> Unit)?)
 
 /**
  * The Today tab (K8.1): the day at a glance as cards, each opening its own tab, in the owner's order ([order], K8.2). Arrange shows an up and a down button on each card;
- * [onOrder] gets the new order. The Cameras card fetches a picture only when asked ([snapshot]): a battery camera is woken by each one.
+ * [onOrder] gets the new order. The Cameras card shows a live view of every camera ([lives], drawn by the platform's [liveView]); the caller opens and stops them.
  */
 @Composable
 fun TodayContent(
@@ -178,15 +178,13 @@ fun TodayContent(
     onOpenHome: () -> Unit,
     order: List<String> = TodayOrder.DEFAULT,
     onOrder: (List<String>) -> Unit = {},
-    snapshot: suspend (HomeDevice) -> Outcome<ByteArray> = { Outcome.Failure(AppError.Timeout) },
+    lives: Map<String, LiveUi> = emptyMap(),
+    onRetry: (HomeDevice) -> Unit = {},
+    liveView: @Composable (live: LiveUi, modifier: Modifier) -> Unit = { _, _ -> },
 ) {
     val today = TodayModel.today(now, zone)
     var arranging by remember { mutableStateOf(false) }
     val cameras = TodayModel.cameras(devices)
-    val pictures = remember { mutableStateMapOf<String, ByteArray>() }
-    val loading = remember { mutableStateListOf<String>() }
-    val failed = remember { mutableStateMapOf<String, String>() }
-    val scope = rememberCoroutineScope()
     val cards = mapOf(
         TodayOrder.CALENDAR to Triple(TodayModel.calendar(calendar, today), onOpenCalendar, "today-calendar"),
         TodayOrder.TODOS to Triple(TodayModel.todos(todo), onOpenCalendar, "today-todos"),
@@ -209,21 +207,8 @@ fun TodayContent(
                 down = if (index < visible.lastIndex) ({ onOrder(TodayOrder.move(order, visible, id, 1)) }) else null,
             )
             item(key = id) {
-                if (id == TodayOrder.CAMERAS) {
-                    CamerasCard(cameras, pictures, loading, failed, arrange, onOpenHome) { d ->
-                        if (d.key !in loading) {
-                            loading += d.key
-                            failed.remove(d.key)
-                            scope.launch {
-                                when (val r = snapshot(d)) {
-                                    is Outcome.Success -> pictures[d.key] = r.value
-                                    is Outcome.Failure -> failed[d.key] = "No picture: ${Home.why(r.error)}."
-                                }
-                                loading -= d.key
-                            }
-                        }
-                    }
-                } else {
+                if (id == TodayOrder.CAMERAS) CamerasCard(cameras, lives, arrange, onOpenHome, onRetry, liveView)
+                else {
                     val (card, open, tag) = cards.getValue(id)
                     CardView(card, open, tag, arrange)
                 }
@@ -265,16 +250,15 @@ private fun CardView(card: TodayCard, onOpen: () -> Unit, tag: String, arrange: 
     }
 }
 
-/** The cameras, each with a Snapshot button; the picture shows under its name. Live views stay on the Home tab. */
+/** The cameras as a grid of live pictures, two to a row, each named; a camera that fails or whose view ends says so and has a Retry. Audio is not played here. */
 @Composable
 private fun CamerasCard(
     cameras: List<HomeDevice>,
-    pictures: Map<String, ByteArray>,
-    loading: List<String>,
-    failed: Map<String, String>,
+    lives: Map<String, LiveUi>,
     arrange: Arrange?,
     onOpenHome: () -> Unit,
-    fetch: (HomeDevice) -> Unit,
+    onRetry: (HomeDevice) -> Unit,
+    liveView: @Composable (live: LiveUi, modifier: Modifier) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().testTag("today-cameras"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -282,16 +266,32 @@ private fun CamerasCard(
                 Text("Cameras", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.weight(1f))
                 if (arrange != null) ArrangeButtons("Cameras", arrange) else TextButton(onClick = onOpenHome) { Text("Home") }
             }
-            cameras.forEach { d ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(d.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (d.key in loading) CircularProgressIndicator(Modifier.size(24.dp))
-                    else TextButton(onClick = { fetch(d) }, modifier = Modifier.semantics { contentDescription = "Snapshot from ${d.name}" }) { Text(if (d.key in pictures) "Refresh" else "Snapshot") }
+            cameras.chunked(2).forEach { pair ->
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pair.forEach { d -> CameraTile(d, lives[d.key], onRetry, liveView, Modifier.weight(1f)) }
+                    if (pair.size == 1) Box(Modifier.weight(1f))
                 }
-                pictures[d.key]?.let { coil3.compose.AsyncImage(model = it, contentDescription = "Picture from ${d.name}", modifier = Modifier.fillMaxWidth()) }
-                failed[d.key]?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             }
         }
+    }
+}
+
+@Composable
+private fun CameraTile(d: HomeDevice, live: LiveUi?, onRetry: (HomeDevice) -> Unit, liveView: @Composable (LiveUi, Modifier) -> Unit, modifier: Modifier) {
+    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black).testTag("today-camera-${d.key}")) {
+        val problem = live?.error ?: live?.endedBecause
+        when {
+            live == null || (live.feed == null && problem == null) -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Color.White)
+            problem != null -> Column(Modifier.align(Alignment.Center).padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(problem, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                TextButton(onClick = { onRetry(d) }, modifier = Modifier.semantics { contentDescription = "Retry ${d.name}" }) { Text("Retry") }
+            }
+            else -> liveView(live, Modifier.fillMaxSize())
+        }
+        Text(
+            d.name, color = Color.White, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.align(Alignment.BottomStart).background(Color(0x99000000)).padding(horizontal = 6.dp, vertical = 2.dp),
+        )
     }
 }
 

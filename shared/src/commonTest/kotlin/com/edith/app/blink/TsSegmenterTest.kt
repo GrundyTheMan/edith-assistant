@@ -224,7 +224,7 @@ class TsSegmenterKeyFrameTest {
 
     @Test fun cutsAtTheKeyFrameNotAtThePat() {
         var t = 0L
-        val s = TsSegmenter(now = { t })
+        val s = TsSegmenter(now = { t }, insertAud = false)
         s.push(pat() + pmt() + videoStart(sps) + inter())
         t = 1_000; s.push(pat() + videoStart(slice))
         t = 2_500
@@ -241,7 +241,7 @@ class TsSegmenterKeyFrameTest {
 
     @Test fun anIdrSliceCountsAsAKeyFrameAndTheLineSaysHowSegmentsWereCut() {
         var t = 0L
-        val s = TsSegmenter(now = { t })
+        val s = TsSegmenter(now = { t }, insertAud = false)
         s.push(pat() + pmt() + videoStart(idr))
         t = 3_000; s.push(videoStart(idr))
         assertTrue(s.video.startsWith("Cuts: 1 at key frames (0 with parameter sets), 0 forced"))
@@ -249,10 +249,94 @@ class TsSegmenterKeyFrameTest {
 
     @Test fun withoutKeyFramesItStillCutsAtTheMaximum() {
         var t = 0L
-        val s = TsSegmenter(now = { t })
+        val s = TsSegmenter(now = { t }, insertAud = false)
         s.push(pat() + pmt() + videoStart(slice))
         t = 6_500
         assertEquals(1, s.push(inter()).size)
         assertTrue(s.video.contains("1 forced"))
+    }
+}
+
+/** Blink's H.264 has no access-unit delimiters, which Apple's player (like Android's) needs: each frame is rebuilt with one in front. */
+class TsSegmenterDelimiterTest {
+    private fun pat(): ByteArray {
+        val p = ByteArray(188) { 0xff.toByte() }
+        p[0] = 0x47; p[1] = 0x40; p[2] = 0; p[3] = 0x10; p[4] = 0
+        byteArrayOf(0x00, 0xb0.toByte(), 13, 0, 1, 0xc1.toByte(), 0, 0, 0, 1, 0xe1.toByte(), 0, 0, 0, 0).copyInto(p, 5)
+        return p
+    }
+
+    private fun pmt(): ByteArray {
+        val p = ByteArray(188) { 0xff.toByte() }
+        p[0] = 0x47; p[1] = 0x41; p[2] = 0; p[3] = 0x10; p[4] = 0
+        val length = 9 + 5 + 4
+        byteArrayOf(2, (0xb0 or (length shr 8)).toByte(), length.toByte(), 0, 1, 0xc1.toByte(), 0, 0, 0xe1.toByte(), 1, 0xf0.toByte(), 0).copyInto(p, 5)
+        byteArrayOf(0x1b, 0xe1.toByte(), 0x01, 0xf0.toByte(), 0).copyInto(p, 17)
+        return p
+    }
+
+    /** One video PES (pid 0x101) carrying [es] after a header with a PTS, as TS packets: the first has a PCR and the random-access flag, the last is padded; counters start at [cc]. */
+    private fun frame(es: ByteArray, cc: Int, pesLength: Int = 0): List<ByteArray> {
+        val pes = byteArrayOf(0, 0, 1, 0xe0.toByte(), (pesLength shr 8).toByte(), pesLength.toByte(), 0x80.toByte(), 0x80.toByte(), 5, 0x21, 0, 1, 0, 1) + es
+        val out = ArrayList<ByteArray>()
+        var pos = 0
+        var n = 0
+        while (pos < pes.size) {
+            val first = n == 0
+            val af = if (first) byteArrayOf(7, 0x50, 1, 2, 3, 4, 5, 6) else ByteArray(0)
+            val take = minOf(pes.size - pos, 184 - af.size)
+            val stuffing = 184 - af.size - take
+            val p = ByteArray(188) { 0xff.toByte() }
+            p[0] = 0x47; p[1] = ((if (first) 0x40 else 0) or 1).toByte(); p[2] = 0x01
+            var at = 4
+            if (af.isNotEmpty()) { p[3] = (0x30 or ((cc + n) and 15)).toByte(); af.copyInto(p, 4); p[4] = (af[0] + stuffing).toByte(); at = 4 + af.size + stuffing }
+            else if (stuffing > 0) { p[3] = (0x30 or ((cc + n) and 15)).toByte(); p[4] = (stuffing - 1).toByte(); if (stuffing > 1) p[5] = 0; at = 4 + stuffing }
+            else p[3] = (0x10 or ((cc + n) and 15)).toByte()
+            pes.copyInto(p, at, pos, pos + take)
+            pos += take; n++
+            out += p
+        }
+        return out
+    }
+
+    private val body = byteArrayOf(0, 0, 0, 1, 0x67, 100, 0, 40, 0, 0, 0, 1, 0x65) + ByteArray(500) { (it % 200 + 1).toByte() }
+
+    private fun videoPackets(data: ByteArray) = (0 until data.size / 188).map { data.copyOfRange(it * 188, it * 188 + 188) }
+        .filter { ((it[1].toInt() and 0x1f) shl 8 or (it[2].toInt() and 0xff)) == 0x101 }
+
+    /** The PES payload put back together from [packets]. */
+    private fun joined(packets: List<ByteArray>): ByteArray = packets.fold(ByteArray(0)) { acc, p ->
+        val adaptation = (p[3].toInt() shr 4) and 3
+        val i = if (adaptation == 3) 5 + (p[4].toInt() and 0xff) else 4
+        acc + p.copyOfRange(i, 188)
+    }
+
+    private fun run(frames: List<List<ByteArray>>): ByteArray {
+        val s = TsSegmenter(now = { 0 })
+        s.push(pat() + pmt() + frames.flatten().fold(ByteArray(0)) { a, p -> a + p })
+        return s.finish()!!.data
+    }
+
+    @Test fun aFrameWithoutADelimiterGetsOneAndItsLengthAndCountersStayRight() {
+        val out = videoPackets(run(listOf(frame(body, 3, pesLength = 14 - 6 + body.size), frame(body, 6))))
+        val pes = joined(out)
+        // The first frame's PES: the header, then the delimiter, then the frame.
+        assertEquals(listOf(0, 0, 0, 1, 9, 0xf0), (14 until 20).map { pes[it].toInt() and 0xff })
+        assertEquals(0x67, pes[20 + 4].toInt() and 0xff)
+        assertEquals(14 - 6 + body.size + 6, ((pes[4].toInt() and 0xff) shl 8) or (pes[5].toInt() and 0xff))
+        // Counters run on from 0 without a gap.
+        out.forEachIndexed { n, p -> assertEquals(n and 15, p[3].toInt() and 15) }
+        // The first packet kept its PCR and flags; every packet is whole.
+        assertEquals(0x50, out[0][5].toInt() and 0xff)
+        assertTrue(out.all { it.size == 188 && it[0].toInt() == 0x47 })
+    }
+
+    @Test fun aFrameThatAlreadyHasOneIsLeftAlone() {
+        val has = byteArrayOf(0, 0, 0, 1, 9, 0xf0.toByte()) + body
+        val before = joined(frame(has, 0))
+        val out = videoPackets(run(listOf(frame(has, 0), frame(has, 4))))
+        val after = joined(out.subList(0, frame(has, 0).size))
+        assertEquals(before.size, after.size)
+        assertEquals(before.toList(), after.toList())
     }
 }

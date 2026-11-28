@@ -36,11 +36,19 @@ fun IosTodayScreen(
     val mail by mailVm.state.collectAsStateWithLifecycle()
     val view by home.view.collectAsStateWithLifecycle()
     val order by todayVm.order.collectAsStateWithLifecycle()
+    val lives by todayVm.lives.collectAsStateWithLifecycle()
+    val cameras = com.edith.app.today.ui.TodayModel.cameras(view.devices)
+    // The Cameras card shows each camera live while this tab is on screen; leaving it stops them all so no camera keeps streaming.
+    androidx.compose.runtime.DisposableEffect(cameras.map { it.key }) {
+        todayVm.startAll(cameras)
+        onDispose { todayVm.stopAll() }
+    }
     Box(Modifier.statusBarsPadding()) {
         TodayContent(
             now = clock.now(), zone = clock.zone(), calendar = calendar, todo = todo, mail = mail, devices = view.devices, catchUp = catchUp,
             onOpenCalendar = openCalendar, onOpenMail = openMail, onOpenHome = openHome,
-            order = order, onOrder = todayVm::setOrder, snapshot = todayVm::snapshot,
+            order = order, onOrder = todayVm::setOrder,
+            lives = lives, onRetry = todayVm::start, liveView = { live, modifier -> Box(modifier) { IosLiveTile(live) } },
         )
     }
 }
