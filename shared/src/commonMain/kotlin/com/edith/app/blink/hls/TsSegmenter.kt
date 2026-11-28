@@ -26,6 +26,8 @@ class TsSegmenter(
     private val minMs: Long = 2_000,
     private val maxMs: Long = 6_000,
     private val audio: AudioKeep = AudioKeep.One,
+    /** Whether to put an access-unit delimiter at the start of each video frame that has none (see [addDelimiter]). */
+    private val insertAud: Boolean = true,
 ) {
     private var buffer = ByteArray(0)
     private val current = ArrayList<ByteArray>()
@@ -74,9 +76,111 @@ class TsSegmenter(
     }
 
     /** The segment under way, cut short, when the stream ends; null with nothing in it. */
-    fun finish(): HlsSegment? = if (current.isEmpty()) null else cut()
+    fun finish(): HlsSegment? {
+        flushVideo(ArrayList())
+        return if (current.isEmpty()) null else cut()
+    }
+
+    // ---- Access-unit delimiters (K4.18) ----
+    // Blink's H.264 has no access-unit delimiters (NAL type 9). Android's player needed a flag for that, and ffmpeg's remux, which adds them, played the same stream that stayed
+    // black raw. Apple's player wants them too, so each video frame (one PES) that lacks one is rebuilt with one in front; the frame's packets are held until the next frame starts.
+    private val pendingVideo = ArrayList<ByteArray>()
+    private var videoCc = 0
 
     private fun accept(packet: ByteArray, out: MutableList<HlsSegment>) {
+        val pid = ((packet[1].toInt() and 0x1f) shl 8) or (packet[2].toInt() and 0xff)
+        if (insertAud && pid == videoPid && pid !in dropped) {
+            val starts = packet[1].toInt() and 0x40 != 0
+            if (starts) flushVideo(out)
+            if (pendingVideo.isEmpty() && !starts) emit(packet, out) else pendingVideo += packet
+            return
+        }
+        emit(packet, out)
+    }
+
+    private fun flushVideo(out: MutableList<HlsSegment>) {
+        if (pendingVideo.isEmpty()) return
+        val frame = ArrayList(pendingVideo)
+        pendingVideo.clear()
+        for (p in addDelimiter(frame)) emit(p, out)
+    }
+
+    /**
+     * The packets of one video PES, rebuilt with an access-unit delimiter (00 00 00 01 09 F0) in front of the frame's first NAL when it has none: the payload is joined, the PES
+     * length (when it has one) grows by 6, and the packets are cut again (the first keeps its PCR and random-access flag; the last is padded with adaptation-field stuffing), with
+     * continuity counters renumbered. A PES that does not parse, or already starts with a delimiter, is cut again unchanged.
+     */
+    private fun addDelimiter(packets: List<ByteArray>): List<ByteArray> {
+        val first = packets[0]
+        val pid = ((first[1].toInt() and 0x1f) shl 8) or (first[2].toInt() and 0xff)
+        var keep = ByteArray(0)                                  // the first packet's adaptation field without its stuffing: length, flags, PCR
+        val parts = ArrayList<ByteArray>()
+        packets.forEachIndexed { n, p ->
+            val adaptation = (p[3].toInt() shr 4) and 3
+            var i = 4
+            if (adaptation == 2 || adaptation == 3) {
+                val length = p[4].toInt() and 0xff
+                if (n == 0 && length > 0) {
+                    val flags = p[5].toInt() and 0xff
+                    val content = 1 + (if (flags and 0x10 != 0) 6 else 0)
+                    if (content <= length) keep = byteArrayOf(content.toByte()) + p.copyOfRange(5, 5 + content)
+                }
+                i += 1 + length
+            }
+            if (adaptation != 2 && i < PACKET) parts += p.copyOfRange(i, PACKET)
+        }
+        var payload = ByteArray(parts.sumOf { it.size }).also { all -> var at = 0; parts.forEach { it.copyInto(all, at); at += it.size } }
+        if (payload.size >= 10 && payload[0].toInt() == 0 && payload[1].toInt() == 0 && payload[2].toInt() == 1) {
+            val es = 9 + (payload[8].toInt() and 0xff)
+            if (es + 5 < payload.size && !startsWithDelimiter(payload, es)) {
+                val grown = payload.copyOfRange(0, es) + AUD + payload.copyOfRange(es, payload.size)
+                val length = ((payload[4].toInt() and 0xff) shl 8) or (payload[5].toInt() and 0xff)
+                val newLength = if (length == 0 || length + AUD.size > 0xffff) 0 else length + AUD.size
+                grown[4] = (newLength shr 8).toByte(); grown[5] = newLength.toByte()
+                payload = grown
+            }
+        }
+        val result = ArrayList<ByteArray>()
+        var pos = 0
+        var start = true
+        while (start || pos < payload.size) {
+            val af = if (start) keep else ByteArray(0)
+            val n = minOf(payload.size - pos, 184 - af.size)
+            val stuffing = 184 - af.size - n
+            val out = ByteArray(PACKET)
+            out[0] = SYNC
+            out[1] = ((if (start) 0x40 else 0) or (pid shr 8)).toByte()
+            out[2] = (pid and 0xff).toByte()
+            val hasAdaptation = af.isNotEmpty() || stuffing > 0
+            out[3] = ((if (hasAdaptation) 0x30 else 0x10) or (videoCc++ and 15)).toByte()
+            var at = 4
+            if (af.isNotEmpty()) {
+                out[4] = (af[0] + stuffing).toByte()
+                af.copyInto(out, 5, 1, af.size)
+                at = 4 + af.size
+                for (k in 0 until stuffing) out[at++] = 0xff.toByte()
+            } else if (stuffing > 0) {
+                out[4] = (stuffing - 1).toByte()
+                if (stuffing > 1) { out[5] = 0; for (k in 2 until stuffing) out[4 + k] = 0xff.toByte() }
+                at = 4 + stuffing
+            }
+            payload.copyInto(out, at, pos, pos + n)
+            pos += n
+            start = false
+            result += out
+        }
+        return result
+    }
+
+    /** Whether the frame data at [at] starts with an access-unit delimiter (a start code, then a NAL of type 9). */
+    private fun startsWithDelimiter(data: ByteArray, at: Int): Boolean {
+        val code = if (data[at].toInt() == 0 && data[at + 1].toInt() == 0 && data[at + 2].toInt() == 1) at + 3
+            else if (data[at].toInt() == 0 && data[at + 1].toInt() == 0 && data[at + 2].toInt() == 0 && data[at + 3].toInt() == 1) at + 4
+            else return false
+        return code < data.size && (data[code].toInt() and 0x1f) == 9
+    }
+
+    private fun emit(packet: ByteArray, out: MutableList<HlsSegment>) {
         val pid = ((packet[1].toInt() and 0x1f) shl 8) or (packet[2].toInt() and 0xff)
         if (pid in dropped) return
         val starts = packet[1].toInt() and 0x40 != 0
@@ -239,6 +343,9 @@ class TsSegmenter(
     private companion object {
         const val PACKET = 188
         const val SYNC: Byte = 0x47
+
+        /** An access-unit delimiter: start code, NAL header (type 9), primary_pic_type 7 (any slice type) and the stop bit. */
+        val AUD = byteArrayOf(0, 0, 0, 1, 0x09, 0xf0.toByte())
 
         /** The CRC-32 an MPEG section ends with (polynomial 0x04C11DB7, start 0xFFFFFFFF, no reflection, no final xor) over bytes [from] until [until]. */
         fun crc32(data: ByteArray, from: Int, until: Int): Int {

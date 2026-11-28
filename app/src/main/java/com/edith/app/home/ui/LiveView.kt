@@ -149,7 +149,7 @@ fun LiveDialog(live: LiveUi, onClose: () -> Unit) {
 
 @Composable
 @androidx.annotation.OptIn(UnstableApi::class)
-internal fun LivePlayer(feed: StreamLiveFeed, modifier: Modifier = Modifier) {
+internal fun LivePlayer(feed: StreamLiveFeed, modifier: Modifier = Modifier, muted: Boolean = false) {
     val context = LocalContext.current
     val failure = remember(feed) { mutableStateOf<String?>(null) }
     val software = remember(feed) { mutableStateOf(preferSoftware) }
@@ -167,6 +167,7 @@ internal fun LivePlayer(feed: StreamLiveFeed, modifier: Modifier = Modifier) {
         )
         val source = ProgressiveMediaSource.Factory(DataSource.Factory { FeedDataSource(feed, received) }, extractors)
         ExoPlayer.Builder(context, factory).setLoadControl(load).setMediaSourceFactory(source).build().apply {
+            if (muted) volume = 0f   // a tile on the Today tab: several pictures at once, none with sound
             setMediaItem(MediaItem.fromUri("feed://live"))
             addListener(object : Player.Listener {
                 override fun onRenderedFirstFrame() {

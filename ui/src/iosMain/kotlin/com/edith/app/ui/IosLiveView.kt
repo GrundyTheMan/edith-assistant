@@ -4,6 +4,7 @@ package com.edith.app.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -82,16 +83,27 @@ fun IosLiveDialog(live: LiveUi, onClose: () -> Unit) {
     )
 }
 
+/** A camera's live picture inside a card (the Today tab's Cameras card, K8.2): no controls, no sound, no diagnostics; the dialog above is where those are. */
+@Composable
+fun IosLiveTile(live: LiveUi) {
+    when (val feed = live.feed) {
+        is StreamLiveFeed -> IosLivePlayer(feed, tile = true)
+        is PeerLiveFeed -> IosRtcPlayer(feed, tile = true)
+        else -> {}
+    }
+}
+
 /**
  * Plays a [StreamLiveFeed] with Apple's player, as HLS made from the feed's transport stream and served from this phone's own loopback address (K4.17).
  * Under the picture it shows what the camera sent and what the player asked for and said, because this has not run on a phone before: when the picture
  * does not come, those lines say which part failed. Written without a Mac to try it on: CI compiles it; the owner's phone is the first real run.
  */
 @Composable
-private fun IosLivePlayer(feed: StreamLiveFeed) {
+private fun IosLivePlayer(feed: StreamLiveFeed, tile: Boolean = false) {
     // One audio stream goes to the player (Blink's indoor cameras send two, and the player never started on them); when the picture still has not started after
     // 15 s the view restarts with the picture alone, so at worst there is no sound.
-    var audio by remember(feed) { mutableStateOf(com.edith.app.blink.hls.AudioKeep.One) }
+    var audio by remember(feed) { mutableStateOf(if (tile) com.edith.app.blink.hls.AudioKeep.None else com.edith.app.blink.hls.AudioKeep.One) }   // a tile has no sound: the picture alone
+    var stuck by remember(feed) { mutableStateOf(false) }
     val session = remember(feed, audio) { HlsLiveSession(feed, audio) }
     val server = remember(session) { LocalHlsServer(session) }
     val started = remember(server) { server.start() }
@@ -106,16 +118,15 @@ private fun IosLivePlayer(feed: StreamLiveFeed) {
         AVPlayer(playerItem = AVPlayerItem(asset = asset))
     }
     DisposableEffect(player) {
-        val audio = AVAudioSession.sharedInstance()
-        audio.setCategory(AVAudioSessionCategoryPlayback, null)
-        audio.setActive(true, null)
+        // A tile on the Today tab has no sound and leaves the phone's audio session alone.
+        val sound = if (tile) null else AVAudioSession.sharedInstance().also { it.setCategory(AVAudioSessionCategoryPlayback, null); it.setActive(true, null) }
         player.play()
         onDispose {
             player.pause()
             player.replaceCurrentItemWithPlayerItem(null)
             server.stop()
             session.close()
-            audio.setActive(false, null)
+            sound?.setActive(false, null)
         }
     }
     LaunchedEffect(player) {
@@ -131,11 +142,22 @@ private fun IosLivePlayer(feed: StreamLiveFeed) {
             // The status line was built but never shown (the report printed the player object instead). Now it is, with the picture size and what the player itself logged.
             val size = item?.presentationSize?.useContents { "${width.toInt()}x${height.toInt()}" } ?: "?"
             val logged = (item?.errorLog()?.events?.lastOrNull() as? AVPlayerItemErrorLogEvent)?.let { "\nPlayer log: ${it.errorComment ?: "-"} (${it.errorDomain} ${it.errorStatusCode})" }.orEmpty()
+            stuck = size == "0x0" && begun.elapsedNow().inWholeSeconds >= 15
             if (audio == com.edith.app.blink.hls.AudioKeep.One && size == "0x0" && begun.elapsedNow().inWholeSeconds >= 15) audio = com.edith.app.blink.hls.AudioKeep.None
             val note = if (audio == com.edith.app.blink.hls.AudioKeep.None) "\nNo sound: the picture did not start with it." else ""
             report = "${session.status()}\n$line, picture $size$logged$note\nAsked for: ${server.requests().ifEmpty { "nothing yet" }}"
             delay(500)
         }
+    }
+    if (tile) {
+        Box(Modifier.fillMaxSize()) {
+            UIKitViewController(
+                factory = { AVPlayerViewController().also { it.player = player; it.showsPlaybackControls = false } },
+                modifier = Modifier.fillMaxSize(),
+            )
+            if (stuck) Text("No picture yet. Open the Home tab's live view for details.", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.Center).padding(8.dp))
+        }
+        return
     }
     UIKitViewController(
         factory = { AVPlayerViewController().also { it.player = player } },
@@ -149,7 +171,7 @@ private fun IosLivePlayer(feed: StreamLiveFeed) {
  * Under the picture: the connection's own words (state, candidates, Ring's answer, the picture's size), because this has not run on a phone before: when no picture comes, they say which step stopped.
  */
 @Composable
-private fun IosRtcPlayer(feed: PeerLiveFeed) {
+private fun IosRtcPlayer(feed: PeerLiveFeed, tile: Boolean = false) {
     val bridged = feed.peer as? BridgedRingPeer
     if (bridged == null) {
         Text("Live view for this camera isn't available on this phone yet.")
@@ -161,6 +183,10 @@ private fun IosRtcPlayer(feed: PeerLiveFeed) {
             report = listOfNotNull(bridged.status().ifEmpty { null }, feed.peer.lost.value?.let { "Lost: $it" }).joinToString("\n")
             delay(500)
         }
+    }
+    if (tile) {
+        UIKitView(factory = { bridged.swift.makeVideoView() }, modifier = Modifier.fillMaxSize())
+        return
     }
     UIKitView(
         factory = { bridged.swift.makeVideoView() },
