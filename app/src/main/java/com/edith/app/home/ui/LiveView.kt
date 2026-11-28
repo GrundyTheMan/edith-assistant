@@ -113,7 +113,8 @@ private const val CAMERA_WAIT_MS = 10_000L
 @Composable
 fun LiveDialog(live: LiveUi, onClose: () -> Unit) {
     // Saved, so a rotation (which recreates the screen) keeps full screen. It ends if the view ends: the small dialog says why.
-    var full by rememberSaveable { mutableStateOf(false) }
+    // A live view opens full screen (K8.3); Exit full screen goes to the small dialog, which has the details.
+    var full by rememberSaveable { mutableStateOf(true) }
     val error = live.error
     val ended = live.endedBecause
     val feed = live.feed

@@ -52,6 +52,7 @@ fun TodayScreen(
         onOpenCalendar = onOpenCalendar, onOpenMail = onOpenMail, onOpenHome = onOpenHome,
         order = order, onOrder = todayVm::setOrder,
         lives = lives, onRetry = todayVm::start,
+        fullScreen = { live, onClose -> com.edith.app.home.ui.LiveFullScreen(live, onExit = onClose, onClose = onClose) },
         liveView = { live, modifier ->
             when (val feed = live.feed) {
                 is StreamLiveFeed -> LivePlayer(feed, modifier, muted = true)

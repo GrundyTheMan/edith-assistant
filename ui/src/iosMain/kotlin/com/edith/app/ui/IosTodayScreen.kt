@@ -49,6 +49,7 @@ fun IosTodayScreen(
             onOpenCalendar = openCalendar, onOpenMail = openMail, onOpenHome = openHome,
             order = order, onOrder = todayVm::setOrder,
             lives = lives, onRetry = todayVm::start, liveView = { live, modifier -> Box(modifier) { IosLiveTile(live) } },
+            fullScreen = { live, onClose -> IosLiveFullScreen(live, onClose) },
         )
     }
 }

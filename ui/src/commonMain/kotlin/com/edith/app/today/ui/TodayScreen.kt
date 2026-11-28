@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -181,9 +182,11 @@ fun TodayContent(
     lives: Map<String, LiveUi> = emptyMap(),
     onRetry: (HomeDevice) -> Unit = {},
     liveView: @Composable (live: LiveUi, modifier: Modifier) -> Unit = { _, _ -> },
+    fullScreen: @Composable (live: LiveUi, onClose: () -> Unit) -> Unit = { _, _ -> },
 ) {
     val today = TodayModel.today(now, zone)
     var arranging by remember { mutableStateOf(false) }
+    var openKey by remember { mutableStateOf<String?>(null) }   // the camera shown full screen: its picture leaves its tile meanwhile (one player per feed)
     val cameras = TodayModel.cameras(devices)
     val cards = mapOf(
         TodayOrder.CALENDAR to Triple(TodayModel.calendar(calendar, today), onOpenCalendar, "today-calendar"),
@@ -207,13 +210,19 @@ fun TodayContent(
                 down = if (index < visible.lastIndex) ({ onOrder(TodayOrder.move(order, visible, id, 1)) }) else null,
             )
             item(key = id) {
-                if (id == TodayOrder.CAMERAS) CamerasCard(cameras, lives, arrange, onOpenHome, onRetry, liveView)
+                if (id == TodayOrder.CAMERAS) CamerasCard(cameras, lives, arrange, onOpenHome, onRetry, liveView, openKey) { if (!arranging) openKey = it.key }
                 else {
                     val (card, open, tag) = cards.getValue(id)
                     CardView(card, open, tag, arrange)
                 }
             }
         }
+    }
+    // A tap on a camera's picture shows it over the whole screen (K8.3); if its view ends meanwhile, or the camera goes away, the tiles come back.
+    openKey?.let { key ->
+        val live = lives[key]
+        if (live?.feed != null && cameras.any { it.key == key }) fullScreen(live) { openKey = null }
+        else LaunchedEffect(key) { openKey = null }
     }
 }
 
@@ -259,6 +268,8 @@ private fun CamerasCard(
     onOpenHome: () -> Unit,
     onRetry: (HomeDevice) -> Unit,
     liveView: @Composable (live: LiveUi, modifier: Modifier) -> Unit,
+    fullKey: String?,
+    onOpen: (HomeDevice) -> Unit,
 ) {
     Card(Modifier.fillMaxWidth().testTag("today-cameras"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -268,7 +279,7 @@ private fun CamerasCard(
             }
             cameras.chunked(2).forEach { pair ->
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    pair.forEach { d -> CameraTile(d, lives[d.key], onRetry, liveView, Modifier.weight(1f)) }
+                    pair.forEach { d -> CameraTile(d, lives[d.key], onRetry, liveView, d.key == fullKey, { onOpen(d) }, Modifier.weight(1f)) }
                     if (pair.size == 1) Box(Modifier.weight(1f))
                 }
             }
@@ -277,8 +288,8 @@ private fun CamerasCard(
 }
 
 @Composable
-private fun CameraTile(d: HomeDevice, live: LiveUi?, onRetry: (HomeDevice) -> Unit, liveView: @Composable (LiveUi, Modifier) -> Unit, modifier: Modifier) {
-    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black).testTag("today-camera-${d.key}")) {
+private fun CameraTile(d: HomeDevice, live: LiveUi?, onRetry: (HomeDevice) -> Unit, liveView: @Composable (LiveUi, Modifier) -> Unit, full: Boolean, onOpen: () -> Unit, modifier: Modifier) {
+    Box(modifier.aspectRatio(16f / 9f).clip(RoundedCornerShape(8.dp)).background(Color.Black).testTag("today-camera-${d.key}").let { if (live?.feed != null) it.clickable(onClick = onOpen) else it }) {
         val problem = live?.error ?: live?.endedBecause
         when {
             live == null || (live.feed == null && problem == null) -> CircularProgressIndicator(Modifier.align(Alignment.Center).size(24.dp), color = Color.White)
@@ -286,6 +297,7 @@ private fun CameraTile(d: HomeDevice, live: LiveUi?, onRetry: (HomeDevice) -> Un
                 Text(problem, color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 TextButton(onClick = { onRetry(d) }, modifier = Modifier.semantics { contentDescription = "Retry ${d.name}" }) { Text("Retry") }
             }
+            full -> Text("Full screen", color = Color.White, style = MaterialTheme.typography.labelMedium, modifier = Modifier.align(Alignment.Center))
             else -> liveView(live, Modifier.fillMaxSize())
         }
         Text(
