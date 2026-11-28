@@ -9,7 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 
 /**
  * The typed commands Edith sends to Jarvis's `POST /v1/printer/command` (C39 part 4.2). They are Jarvis's own
- * `PrinterCommand`: all 33 kinds, with exactly these names and fields. Edith never builds G-code; Jarvis does.
+ * `PrinterCommand`: all 34 kinds, with exactly these names and fields. Edith never builds G-code; Jarvis does.
  * Axes and modes are plain strings from [Axis], [HomeAxes] and [AirMode] so a typo can't turn into another kind.
  * Fields without a default are always sent; an optional number left null is left out of the JSON.
  */
@@ -60,6 +60,8 @@ sealed interface PrinterCommand {
     @Serializable @SerialName("queueRemove") data class QueueRemove(val jobId: String) : PrinterCommand
     @Serializable @SerialName("queueStart") data object QueueStart : PrinterCommand
     @Serializable @SerialName("queuePause") data object QueuePause : PrinterCommand
+    /** The extruder's pressure advance and smooth time (s); a null one is left as it is. Holds until the printer restarts. */
+    @Serializable @SerialName("pressureAdvance") data class PressureAdvance(val advance: Double? = null, val smoothTime: Double? = null) : PrinterCommand
 }
 
 object Axis {

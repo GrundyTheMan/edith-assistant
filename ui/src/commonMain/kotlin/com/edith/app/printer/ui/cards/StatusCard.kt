@@ -65,7 +65,7 @@ internal fun StatusCard(ui: PrinterUi, state: PrinterState, is24Hour: Boolean, o
             Text(PrinterFormat.percent(p.progress), style = MaterialTheme.typography.labelLarge)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Fact("Time left", PrinterFormat.timeLeft(p.timeLeft), if (p.timeLeft != null) PrinterFormat.timeLeftSource(p.timeLeftFrom) else if (p.state == PrinterStates.PRINTING) PrinterFormat.NOT_ENOUGH_PRINTED else null)
+            Fact("Time left", PrinterFormat.timeLeft(p.timeLeft), if (p.timeLeft != null) (PrinterFormat.timeLeftSource(p.timeLeftFrom)?.let { if (p.timeLeftScale != null) "$it, adjusted by what past prints taught Jarvis" else it }) else if (p.state == PrinterStates.PRINTING) PrinterFormat.NOT_ENOUGH_PRINTED else null)
             Fact("Elapsed", PrinterFormat.duration(p.printDuration))
             Fact("Total", PrinterFormat.duration(p.totalDuration))
             Fact("ETA", PrinterFormat.eta(now, p.timeLeft, ui.zone, is24Hour))

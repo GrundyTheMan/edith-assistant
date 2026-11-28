@@ -44,6 +44,7 @@ class PrinterCommandTest {
         PrinterCommand.QueueRemove("000123") to """{"kind":"queueRemove","jobId":"000123"}""",
         PrinterCommand.QueueStart to """{"kind":"queueStart"}""",
         PrinterCommand.QueuePause to """{"kind":"queuePause"}""",
+        PrinterCommand.PressureAdvance(0.045, null) to """{"kind":"pressureAdvance","advance":0.045}""",
     )
 
     @Test
@@ -60,12 +61,12 @@ class PrinterCommandTest {
 
     @OptIn(ExperimentalSerializationApi::class)
     @Test
-    fun `the table lists all 33 kinds and misses none`() {
+    fun `the table lists all 34 kinds and misses none`() {
         // The sealed serializer's descriptor lists every subclass: a command added without a row here fails this test.
         val sub = PrinterCommand.serializer().descriptor.getElementDescriptor(1)
         val declared = (0 until sub.elementsCount).map { sub.getElementName(it) }.toSet()
         val tabled = table.map { it.first.kind }.toSet()
-        assertEquals("Jarvis has 33 command kinds", 33, declared.size)
+        assertEquals("Jarvis has 34 command kinds", 34, declared.size)
         assertEquals(declared, tabled)
         assertTrue(table.size >= declared.size)
     }

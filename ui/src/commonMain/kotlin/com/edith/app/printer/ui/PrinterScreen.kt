@@ -28,6 +28,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -137,6 +138,8 @@ private fun FullMessage(message: String, ui: PrinterUi, a: PrinterActions) {
 private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: CardsUi, controls: ControlUi) {
     val state = checkNotNull(ui.state)
     val ctx = ControlsCtx(ui, controls, a.send)
+    var arranging by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val visible = ui.order.filter { shows(it, state, controls.mayControl) }
     LazyColumn(
         Modifier.fillMaxSize().alpha(if (ui.greyed) 0.6f else 1f).then(if (controls.armed) Modifier.border(3.dp, MaterialTheme.colorScheme.primary) else Modifier).testTag("printer-list"),
         contentPadding = androidx.compose.foundation.layout.PaddingValues(12.dp),
@@ -154,8 +157,18 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                 }
             }
         }
-        items(PrinterCards.ALL.filter { shows(it, state, controls.mayControl) }, key = { it }) { id ->
-            CardFrame(title(id), id !in ui.collapsed, onToggle = { a.toggleCard(id) }, id = id, onVisible = a.cardVisible) {
+        item(key = "arrange") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { arranging = !arranging }, modifier = Modifier.testTag("arrange-cards")) { Text(if (arranging) "Done" else "Arrange cards") }
+            }
+        }
+        items(visible, key = { it }) { id ->
+            val at = visible.indexOf(id)
+            val arrange = if (!arranging) null else Pair(
+                if (at > 0) ({ a.setCardOrder(com.edith.app.today.TodayOrder.move(ui.order, visible, id, -1)) }) else null,
+                if (at < visible.lastIndex) ({ a.setCardOrder(com.edith.app.today.TodayOrder.move(ui.order, visible, id, 1)) }) else null,
+            )
+            CardFrame(title(id), id !in ui.collapsed, onToggle = { a.toggleCard(id) }, id = id, onVisible = a.cardVisible, arrange = arrange) {
                 when (id) {
                     PrinterCards.STATUS -> StatusCard(ui, state, is24Hour, a.dismissAlert, controls, a.send)
                     PrinterCards.CAMERA -> CameraCard(state, data.camera, a.chooseCamera, ctx)
@@ -201,8 +214,9 @@ private fun title(id: String) = when (id) {
 }
 
 /** A collapsible card; whether it is open is remembered per card. */
+/** [arrange]: the move-up and move-down actions while the owner is arranging the cards (null at an end), or null when not arranging. */
 @Composable
-private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id: String, onVisible: (String, Boolean) -> Unit, content: @Composable () -> Unit) {
+private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id: String, onVisible: (String, Boolean) -> Unit, arrange: Pair<(() -> Unit)?, (() -> Unit)?>? = null, content: @Composable () -> Unit) {
     // The data layer loads a card's data only while the card is open and on screen; leaving the screen says so.
     androidx.compose.runtime.DisposableEffect(id, expanded) {
         onVisible(id, expanded)
@@ -212,6 +226,10 @@ private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id
         Column(Modifier.padding(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                if (arrange != null) {
+                    TextButton(onClick = { arrange.first?.invoke() }, enabled = arrange.first != null, modifier = Modifier.testTag("up-$id")) { Text("▲") }
+                    TextButton(onClick = { arrange.second?.invoke() }, enabled = arrange.second != null, modifier = Modifier.testTag("down-$id")) { Text("▼") }
+                }
                 IconButton(onClick = onToggle, modifier = Modifier.testTag("toggle-$id")) {
                     Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, contentDescription = if (expanded) "Fold $title" else "Open $title")
                 }
@@ -224,7 +242,7 @@ private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id
 /** The Printer page's actions, wired to [this] view model: the same on every platform, which adds only the back button, the pairing page and the file picker. */
 fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pickUpload: () -> Unit = {}) = PrinterActions(
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
-    back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, dismissAlert = ::dismissAlert,
+    back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
     cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, setHideValues = data::setHideValues,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,

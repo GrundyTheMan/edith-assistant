@@ -31,6 +31,12 @@ object PrinterCards {
 
     val ALL = listOf(STATUS, CAMERA, TEMPERATURES, TOOLHEAD, FANS, LIMITS, SENSORS, SLOTS, MACROS, FILES, OBJECTS, QUEUE, RECORDINGS, HISTORY, CONSOLE, MESH, SYSTEM)
 
+    /** A saved order made whole: unknown or repeated ids dropped, and any card it does not name (a newer one) added at its place in [ALL]'s order after the rest. */
+    fun normalise(saved: List<String>): List<String> {
+        val known = saved.filter { it in ALL }.distinct()
+        return known + ALL.filter { it !in known }
+    }
+
     /** Open the first time: the rest start folded. */
     val EXPANDED_AT_FIRST = setOf(STATUS, CAMERA, TEMPERATURES)
     val COLLAPSED_AT_FIRST: Set<String> = ALL.toSet() - EXPANDED_AT_FIRST
@@ -53,6 +59,10 @@ interface PrinterPrefs {
     /** The lines the owner typed into the console, newest first, at most 50. */
     val consoleHistory: Flow<List<String>>
     suspend fun pushConsoleHistory(line: String)
+
+    /** The order of the Printer page's cards, as the owner arranged them (A3); the default order until they do. */
+    val cardOrder: Flow<List<String>> get() = kotlinx.coroutines.flow.flowOf(PrinterCards.ALL)
+    suspend fun setCardOrder(order: List<String>) {}
 }
 
 class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : PrinterPrefs {
@@ -64,6 +74,9 @@ class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : Printer
             p[COLLAPSED] = if (collapsed) now + card else now - card
         }
     }
+
+    override val cardOrder: Flow<List<String>> = store.data.map { PrinterCards.normalise(it[CARD_ORDER]?.split(",").orEmpty()) }
+    override suspend fun setCardOrder(order: List<String>) { store.edit { it[CARD_ORDER] = PrinterCards.normalise(order).joinToString(",") } }
 
     override val camera: Flow<String?> = store.data.map { it[CAMERA] }
     override suspend fun setCamera(id: String) { store.edit { it[CAMERA] = id } }
@@ -84,6 +97,7 @@ class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : Printer
         val HISTORY = androidx.datastore.preferences.core.stringPreferencesKey("printer.history")
         val COLLAPSED = stringSetPreferencesKey("printer.collapsed")
         val CAMERA = androidx.datastore.preferences.core.stringPreferencesKey("printer.camera")
+        val CARD_ORDER = androidx.datastore.preferences.core.stringPreferencesKey("printer.cardOrder")
         val HIDE_VALUES = androidx.datastore.preferences.core.booleanPreferencesKey("printer.consoleHideValues")
     }
 }
@@ -95,6 +109,9 @@ class MemoryPrinterPrefs(initial: Set<String> = PrinterCards.COLLAPSED_AT_FIRST)
     override suspend fun setCollapsed(card: String, collapsed: Boolean) {
         state.value = if (collapsed) state.value + card else state.value - card
     }
+    private val orderState = MutableStateFlow(PrinterCards.ALL)
+    override val cardOrder: Flow<List<String>> = orderState.asStateFlow()
+    override suspend fun setCardOrder(order: List<String>) { orderState.value = PrinterCards.normalise(order) }
     private val cameraState = MutableStateFlow<String?>(null)
     override val camera: Flow<String?> = cameraState.asStateFlow()
     override suspend fun setCamera(id: String) { cameraState.value = id }
