@@ -80,6 +80,8 @@ object MailRanking {
     private val AUTOMATED_SENDER = Regex("(^|[._-])(no-?reply|do-?not-?reply|notifications?|newsletter|mailer-daemon|postmaster|bounce|alerts?|updates?|marketing|news|info)([._-]|@)", RegexOption.IGNORE_CASE)
     private val ACTION_WORDS = Regex("\\b(urgent|asap|deadline|due|action required|respond|reply|invoice|payment|overdue|meeting|interview|contract|sign|approve|approval|review|question|request|tomorrow|today|eod)\\b|\\?", RegexOption.IGNORE_CASE)
 
+    private val PROMO_WORDS = Regex("\\b(sale|\\d+% off|percent off|black friday|cyber monday|deals?|discounts?|coupon|promo(tion(al)?)?|save up to|free shipping|limited time|exclusive offer|special offer|last chance|shop now|unsubscribe|doorbusters?|clearance)\\b", RegexOption.IGNORE_CASE)
+
     /** The address inside "Name <address>", or the whole text. */
     fun addressOf(from: String): String = from.substringAfterLast('<', from).substringBefore('>').trim()
 
@@ -88,6 +90,9 @@ object MailRanking {
         val name = from.substringBefore('<').trim().trim('"').trim()
         return name.ifEmpty { addressOf(from) }
     }
+
+    /** Sale and offer wording in the subject or the start of the text: a promotion even from a sender that is not a no-reply address. */
+    fun promotional(m: MailSummary): Boolean = PROMO_WORDS.containsMatchIn("${m.subject} ${m.snippet.take(400)}")
 
     fun automated(from: String): Boolean = AUTOMATED_SENDER.containsMatchIn(addressOf(from))
 
@@ -100,9 +105,12 @@ object MailRanking {
         if (m.unread) score += 2
         if (toMe(m, own)) score += 2
         if (automated(m.from)) score -= 3
+        val text = "${m.subject} ${m.snippet.take(400)}"
+        val promo = promotional(m)
+        if (promo) score -= 5
         val ageDays = (now - m.date).inWholeMilliseconds / 86_400_000.0
         if (ageDays < 1) score += 2 else if (ageDays < 3) score += 1 else if (ageDays > 10) score -= 1
-        val hits = ACTION_WORDS.findAll("${m.subject} ${m.snippet.take(400)}").map { it.value.lowercase() }.toSet()
+        val hits = if (promo) emptySet() else ACTION_WORDS.findAll(text).map { it.value.lowercase() }.toSet()
         score += minOf(3, hits.size)
         return score
     }
@@ -115,6 +123,7 @@ object MailRanking {
             if (m.unread) add("unread")
             if (toMe(m, own)) add("sent to you directly")
             if (automated(m.from)) add("automated sender")
+            if (promotional(m)) add("promotional wording")
         }
         val reason = if (parts.isEmpty()) "Estimated from signals." else "Estimated from signals: ${parts.joinToString(", ")}."
         return MailRating(heuristicToTen(heuristicScore(m, own, now)), reason, estimated = true)

@@ -46,6 +46,16 @@ class MailRankingTest {
         assertTrue(MailRanking.heuristicToTen(real) > MailRanking.heuristicToTen(bulk))
     }
 
+    @Test fun `sale wording from an ordinary sender is a promotion and scores low`() {
+        val promo = mail("p1", from = "Dell <deals@dell.example>", subject = "Black Friday: save up to 40% today only")
+        val real = mail("p2", subject = "Can you review this today?")
+        assertTrue(MailRanking.promotional(promo))
+        assertTrue(!MailRanking.promotional(real))
+        assertTrue(MailRanking.heuristicToTen(MailRanking.heuristicScore(promo, own, now)) <= 5)
+        assertTrue(MailRanking.heuristicToTen(MailRanking.heuristicScore(real, own, now)) >= 8)
+        assertTrue("promotional wording" in MailRanking.estimate(promo, own, now).reason)
+    }
+
     @Test fun `the scale is kept between 1 and 10`() {
         assertEquals(1, MailRanking.heuristicToTen(-50.0))
         assertEquals(10, MailRanking.heuristicToTen(50.0))

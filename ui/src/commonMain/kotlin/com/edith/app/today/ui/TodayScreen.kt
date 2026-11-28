@@ -57,7 +57,7 @@ object TodayModel {
     fun calendar(state: CalendarUi, today: LocalDate): TodayCard = when (state) {
         is CalendarUi.NotConnected -> TodayCard("Calendar", emptyList(), if (state.needsSignIn) "Your accounts need signing in again." else "Add an account to see your calendar here.")
         CalendarUi.Loading -> TodayCard("Calendar", emptyList(), "Loading…")
-        is CalendarUi.Failed -> TodayCard("Calendar", emptyList(), state.message)
+        is CalendarUi.Failed -> TodayCard("Calendar", emptyList(), "Couldn't load your calendar. Open the Calendar tab for details.")
         is CalendarUi.Agenda -> {
             val tomorrow = today.plus(1, DateTimeUnit.DAY)
             val lines = state.days.filter { it.date == today || it.date == tomorrow }.flatMap { day ->
@@ -75,7 +75,7 @@ object TodayModel {
     fun todos(state: TodoUi): TodayCard = when (state) {
         TodoUi.NotConnected -> TodayCard("To-dos", emptyList(), null)
         TodoUi.Loading -> TodayCard("To-dos", emptyList(), "Loading…")
-        is TodoUi.Failed -> TodayCard("To-dos", emptyList(), state.message)
+        is TodoUi.Failed -> TodayCard("To-dos", emptyList(), "Couldn't load your to-dos. Open the Calendar tab for details.")
         is TodoUi.Lists -> {
             val limit = state.today.plus(DUE_DAYS, DateTimeUnit.DAY)
             val due = state.sections.flatMap { s -> s.tasks.mapNotNull { t -> t.due?.takeIf { !t.done && t.parent == null && it <= limit }?.let { d -> Triple(d, t, s) } } }
@@ -100,7 +100,7 @@ object TodayModel {
     fun mail(state: MailUi): TodayCard = when (state) {
         is MailUi.NotConnected -> TodayCard("Top mail", emptyList(), if (state.needsSignIn) "Your accounts need signing in again." else "Add an account to see your mail here.")
         MailUi.Loading -> TodayCard("Top mail", emptyList(), "Loading…")
-        is MailUi.Failed -> TodayCard("Top mail", emptyList(), state.message)
+        is MailUi.Failed -> TodayCard("Top mail", emptyList(), "Couldn't load your mail. Open the Mail tab for details.")
         is MailUi.Inbox -> {
             val lines = state.rows.filter { it.summary.unread }.take(MAX_LINES).map { r ->
                 TodayLine("${r.rating.score}/10", "${MailRanking.nameOf(r.summary.from)}: ${r.summary.subject.ifBlank { "(no subject)" }}", r.rating.reason.takeIf { it.isNotBlank() })

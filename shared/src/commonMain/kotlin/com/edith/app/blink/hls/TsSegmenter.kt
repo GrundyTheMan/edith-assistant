@@ -35,6 +35,17 @@ class TsSegmenter(
     private var pmt: ByteArray? = null
     private var pmtPid = -1
     private var dropped: Set<Int> = emptySet()
+    private var videoPid = -1
+    private var keySeen = false
+    private var keyCuts = 0
+    private var forcedCuts = 0
+    private var keyWithParams = 0
+    private var profile = ""
+    private var lastKeyHadParams = false
+
+    /** How segments were cut and the H.264 profile and level read from the stream's parameter set, for the diagnostics line; empty until the PMT is seen. */
+    val video: String
+        get() = if (videoPid < 0) "" else "Cuts: $keyCuts at key frames ($keyWithParams with parameter sets), $forcedCuts forced" + (if (profile.isEmpty()) ", no parameter set seen" else ", $profile")
 
     /** What the camera's PMT lists ("H.264, AAC, AAC"), for the diagnostics line; empty until the PMT is seen. */
     @kotlin.concurrent.Volatile var streams: String = ""
@@ -80,7 +91,14 @@ class TsSegmenter(
         }
         if (startedAt < 0) startedAt = time
         val age = time - startedAt
-        if (current.isNotEmpty() && ((pid == 0 && starts && age >= minMs) || age >= maxMs)) out += cut()
+        // Apple's player wants every segment to open on a key frame: once key frames are being found, cut only at one (or at maxMs); until then at the PAT as before.
+        val key = pid == videoPid && starts && keyFrame(packet)
+        if (key) keySeen = true
+        val atCut = if (keySeen) key else (pid == 0 && starts)
+        if (current.isNotEmpty() && ((atCut && age >= minMs) || age >= maxMs)) {
+            if (atCut && age < maxMs) { if (keySeen) keyCuts++; if (lastKeyHadParams) keyWithParams++ } else forcedCuts++
+            out += cut()
+        }
         if (current.isEmpty()) {
             startedAt = time
             // A fresh segment opens with the stream tables: the PAT then the PMT (when this packet is the PAT, it is the first table itself).
@@ -89,6 +107,37 @@ class TsSegmenter(
             if (!(pid == pmtPid && starts)) pmt?.let { current += it }
         }
         current += packet
+    }
+
+    /**
+     * Whether this packet, the first of a video PES, opens a key frame: the adaptation field marks a random access point, or the payload holds a parameter
+     * set (NAL 7) or an IDR slice (NAL 5). Also records the H.264 profile and level from a parameter set.
+     */
+    private fun keyFrame(packet: ByteArray): Boolean {
+        val adaptation = (packet[3].toInt() shr 4) and 3
+        var i = 4
+        var random = false
+        if (adaptation == 2 || adaptation == 3) {
+            val length = packet[4].toInt() and 0xff
+            if (length > 0) random = packet[5].toInt() and 0x40 != 0
+            i += 1 + length
+        }
+        var sps = false
+        var idr = false
+        if ((adaptation == 1 || adaptation == 3) && i + 9 < PACKET && packet[i].toInt() == 0 && packet[i + 1].toInt() == 0 && packet[i + 2].toInt() == 1) {
+            var n = i + 9 + (packet[i + 8].toInt() and 0xff)
+            while (n + 6 < PACKET) {
+                if (packet[n].toInt() == 0 && packet[n + 1].toInt() == 0 && packet[n + 2].toInt() == 1) {
+                    when (packet[n + 3].toInt() and 0x1f) {
+                        7 -> { sps = true; profile = "profile ${packet[n + 4].toInt() and 0xff} level ${packet[n + 6].toInt() and 0xff}" }
+                        5 -> idr = true
+                    }
+                    n += 3
+                } else n++
+            }
+        }
+        lastKeyHadParams = sps
+        return random || sps || idr
     }
 
     private fun cut(): HlsSegment {
@@ -126,6 +175,7 @@ class TsSegmenter(
             at += length
         }
         streams = all.joinToString(", ") { nameOf(it.type) }
+        videoPid = all.firstOrNull { !isAudio(it.type) && it.type != 0x06 }?.pid ?: -1
         var audioSeen = 0
         val kept = all.filter { es ->
             if (!isAudio(es.type)) true
