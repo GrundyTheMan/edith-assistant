@@ -27,14 +27,19 @@ fun TodayScreen(
     todoVm: TodoViewModel = viewModel(factory = TodoViewModelFactory),
     mailVm: MailViewModel = viewModel(factory = MailViewModelFactory),
     homeVm: HomeViewModel = viewModel(factory = HomeViewModelFactory),
+    todayVm: TodayViewModel = viewModel(factory = TodayViewModelFactory),
 ) {
     val calendar by calendarVm.state.collectAsStateWithLifecycle()
     val todo by todoVm.state.collectAsStateWithLifecycle()
     val mail by mailVm.state.collectAsStateWithLifecycle()
     val home by homeVm.state.collectAsStateWithLifecycle()
+    val order by todayVm.order.collectAsStateWithLifecycle()
     TodayContent(
         now = SystemClock.now(), zone = SystemClock.zone(),
         calendar = calendar, todo = todo, mail = mail, devices = home.view.devices, catchUp = emptyList(),
         onOpenCalendar = onOpenCalendar, onOpenMail = onOpenMail, onOpenHome = onOpenHome,
+        order = order, onOrder = todayVm::setOrder, snapshot = todayVm::snapshot,
     )
 }
+
+val TodayViewModelFactory = com.edith.app.di.viewModelFactory { c, _ -> TodayViewModel(c.todayPrefs, c.home) }

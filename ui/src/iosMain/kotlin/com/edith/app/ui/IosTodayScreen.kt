@@ -23,6 +23,7 @@ fun IosTodayScreen(
     calendarVm: CalendarViewModel,
     todoVm: TodoViewModel,
     mailVm: MailViewModel,
+    todayVm: com.edith.app.today.ui.TodayViewModel,
     home: Home,
     catchUp: List<Alert>,
     clock: Clock,
@@ -34,10 +35,12 @@ fun IosTodayScreen(
     val todo by todoVm.state.collectAsStateWithLifecycle()
     val mail by mailVm.state.collectAsStateWithLifecycle()
     val view by home.view.collectAsStateWithLifecycle()
+    val order by todayVm.order.collectAsStateWithLifecycle()
     Box(Modifier.statusBarsPadding()) {
         TodayContent(
             now = clock.now(), zone = clock.zone(), calendar = calendar, todo = todo, mail = mail, devices = view.devices, catchUp = catchUp,
             onOpenCalendar = openCalendar, onOpenMail = openMail, onOpenHome = openHome,
+            order = order, onOrder = todayVm::setOrder, snapshot = todayVm::snapshot,
         )
     }
 }
