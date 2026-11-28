@@ -2,7 +2,9 @@
 
 package com.edith.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -59,6 +61,13 @@ import platform.Foundation.NSURL
 @Composable
 fun IosLiveDialog(live: LiveUi, onClose: () -> Unit) {
     val feed = live.feed
+    // A live view opens full screen (K8.3); Details goes to this dialog, which has what the camera sent and what the player said.
+    var full by remember { mutableStateOf(true) }
+    val playing = feed != null && live.error == null && live.endedBecause == null
+    if (full && playing) {
+        IosLiveFullScreen(live, onClose, onDetails = { full = false })
+        return
+    }
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text("${live.name} — live", style = MaterialTheme.typography.titleMedium) },
@@ -80,16 +89,35 @@ fun IosLiveDialog(live: LiveUi, onClose: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+        dismissButton = if (playing) ({ TextButton(onClick = { full = true }) { Text("Full screen") } }) else null,
     )
 }
 
 /** A camera's live picture inside a card (the Today tab's Cameras card, K8.2): no controls, no sound, no diagnostics; the dialog above is where those are. */
 @Composable
-fun IosLiveTile(live: LiveUi) {
+fun IosLiveTile(live: LiveUi, sound: Boolean = false) {
     when (val feed = live.feed) {
-        is StreamLiveFeed -> IosLivePlayer(feed, tile = true)
+        is StreamLiveFeed -> IosLivePlayer(feed, tile = true, sound = sound)
         is PeerLiveFeed -> IosRtcPlayer(feed, tile = true)
         else -> {}
+    }
+}
+
+/** A camera's live picture over the whole screen, with its sound, from a tap on its tile on the Today tab (K8.3); Close goes back to the tiles and the camera keeps streaming there. */
+@Composable
+fun IosLiveFullScreen(live: LiveUi, onClose: () -> Unit, onDetails: (() -> Unit)? = null) {
+    androidx.compose.ui.window.Dialog(
+        onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),
+    ) {
+        Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color.Black)) {
+            IosLiveTile(live, sound = true)
+            androidx.compose.foundation.layout.Row(Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color(0x99000000)).statusBarsPadding().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("${live.name} — live", color = androidx.compose.ui.graphics.Color.White, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                onDetails?.let { d -> TextButton(onClick = d) { Text("Details", color = androidx.compose.ui.graphics.Color.White) } }
+                TextButton(onClick = onClose) { Text("Close", color = androidx.compose.ui.graphics.Color.White) }
+            }
+        }
     }
 }
 
@@ -99,10 +127,10 @@ fun IosLiveTile(live: LiveUi) {
  * does not come, those lines say which part failed. Written without a Mac to try it on: CI compiles it; the owner's phone is the first real run.
  */
 @Composable
-private fun IosLivePlayer(feed: StreamLiveFeed, tile: Boolean = false) {
+private fun IosLivePlayer(feed: StreamLiveFeed, tile: Boolean = false, sound: Boolean = !tile) {
     // One audio stream goes to the player (Blink's indoor cameras send two, and the player never started on them); when the picture still has not started after
     // 15 s the view restarts with the picture alone, so at worst there is no sound.
-    var audio by remember(feed) { mutableStateOf(if (tile) com.edith.app.blink.hls.AudioKeep.None else com.edith.app.blink.hls.AudioKeep.One) }   // a tile has no sound: the picture alone
+    var audio by remember(feed) { mutableStateOf(if (!sound) com.edith.app.blink.hls.AudioKeep.None else com.edith.app.blink.hls.AudioKeep.One) }   // a muted tile: the picture alone
     var stuck by remember(feed) { mutableStateOf(false) }
     val session = remember(feed, audio) { HlsLiveSession(feed, audio) }
     val server = remember(session) { LocalHlsServer(session) }
@@ -118,15 +146,15 @@ private fun IosLivePlayer(feed: StreamLiveFeed, tile: Boolean = false) {
         AVPlayer(playerItem = AVPlayerItem(asset = asset))
     }
     DisposableEffect(player) {
-        // A tile on the Today tab has no sound and leaves the phone's audio session alone.
-        val sound = if (tile) null else AVAudioSession.sharedInstance().also { it.setCategory(AVAudioSessionCategoryPlayback, null); it.setActive(true, null) }
+        // A muted tile on the Today tab leaves the phone's audio session alone.
+        val audioSession = if (!sound) null else AVAudioSession.sharedInstance().also { it.setCategory(AVAudioSessionCategoryPlayback, null); it.setActive(true, null) }
         player.play()
         onDispose {
             player.pause()
             player.replaceCurrentItemWithPlayerItem(null)
             server.stop()
             session.close()
-            sound?.setActive(false, null)
+            audioSession?.setActive(false, null)
         }
     }
     LaunchedEffect(player) {
