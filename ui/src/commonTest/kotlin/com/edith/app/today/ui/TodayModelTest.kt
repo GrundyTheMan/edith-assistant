@@ -133,5 +133,12 @@ class TodayModelTest {
         assertTrue(card.lines.isEmpty() && "Connect" in card.empty.orEmpty())
     }
 
+    @Test fun `the cameras card lists online snapshot cameras by name and leaves out the printer and offline ones`() {
+        fun cam(name: String, type: DeviceType = DeviceType.Camera, online: Boolean = true, snap: Boolean = true) =
+            HomeDevice("d$name", name, null, type, if (snap) setOf(com.edith.app.home.Capability.Snapshot) else emptySet(), "blink", online = online)
+        val list = TodayModel.cameras(listOf(cam("Pool"), cam("Back"), cam("Voron", DeviceType.Printer), cam("Away", online = false), cam("Lamp", DeviceType.Light, snap = false)))
+        assertEquals(listOf("Back", "Pool"), list.map { it.name })
+    }
+
     @Test fun `the heading is the weekday and date`() = assertEquals("Friday, Nov 27", TodayModel.heading(today))
 }

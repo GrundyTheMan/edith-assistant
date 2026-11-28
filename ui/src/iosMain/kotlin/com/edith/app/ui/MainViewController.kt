@@ -114,6 +114,7 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                 val attachmentsVm = viewModel { com.edith.app.ui.settings.AttachmentSettingsViewModel(app.settings, app.container.retention) }
                 val calendarVm = viewModel { com.edith.app.accounts.ui.CalendarViewModel(app.accounts, app.accounts.accounts, app.accounts.loaded, app.container.clock) }
                 val mailVm = viewModel { com.edith.app.accounts.ui.MailViewModel(app.accounts, app.accounts.accounts, app.accounts.loaded, app.container.clock, app.settings, app.mailRanker) }
+                val todayVm = viewModel { com.edith.app.today.ui.TodayViewModel(app.todayPrefs, app.home) }
                 // The To-do view loads only once it is picked, so its view model is made then.
                 val todoVm: @Composable () -> com.edith.app.accounts.ui.TodoViewModel = { viewModel { com.edith.app.accounts.ui.TodoViewModel(app.accounts, app.accounts.accounts, app.accounts.tasksAccess, app.accounts.loaded, app.container.clock, grant = { id, a, show -> app.accounts.grantTasks(id, a, show) }, consentResult = { app.accounts.onConsentResult(it) }, appScope = app.container.appScope) } }
                 val vm = viewModel {
@@ -154,7 +155,7 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                                 else IosHomeScreen(homeVm, openMore = { tab = 4 }, openPrinter = { showPrinter = true }, catchUp = catchUp, onDismissCatchUp = { catchUp = emptyList() })
                             2 -> IosCalendarScreen(calendarVm, { todoVm() }, openMore = { tab = 4 })
                             3 -> IosMailScreen(mailVm, openMore = { tab = 4 })
-                            TAB_TODAY -> IosTodayScreen(calendarVm, todoVm(), mailVm, app.home, catchUp, app.container.clock, openCalendar = { tab = 2 }, openMail = { tab = 3 }, openHome = { tab = 1 })
+                            TAB_TODAY -> IosTodayScreen(calendarVm, todoVm(), mailVm, todayVm, app.home, catchUp, app.container.clock, openCalendar = { tab = 2 }, openMail = { tab = 3 }, openHome = { tab = 1 })
                             else -> if (showCheck) Column {
                                 androidx.compose.material3.TextButton(onClick = { showCheck = false }, modifier = Modifier.statusBarsPadding()) { Text("‹ Settings") }
                                 EngineCheckScreen(check)
