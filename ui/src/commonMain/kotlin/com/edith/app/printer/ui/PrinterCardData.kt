@@ -194,7 +194,7 @@ class PrinterCardData(
     private fun cardNeedsLoad(card: String) = when (card) {
         PrinterCards.TEMPERATURES -> !chartSeeded
         PrinterCards.HISTORY -> !historyLoaded || !trackingLoaded
-        PrinterCards.MAINTENANCE -> !trackingLoaded
+        PrinterCards.MAINTENANCE, PrinterCards.QUEUE -> !trackingLoaded
         PrinterCards.CONSOLE -> !consoleLoaded
         PrinterCards.MACROS -> !macrosLoaded
         PrinterCards.CAMERA -> cameraJob?.isActive != true
@@ -209,7 +209,7 @@ class PrinterCardData(
             PrinterCards.STATUS -> loadChecks()
             PrinterCards.TEMPERATURES -> seedChart()
             PrinterCards.HISTORY -> { if (!historyLoaded) loadHistory(start = 0); if (!trackingLoaded) loadTracking() }
-            PrinterCards.MAINTENANCE -> loadTracking()
+            PrinterCards.MAINTENANCE, PrinterCards.QUEUE -> loadTracking()
             PrinterCards.CONSOLE -> loadConsole()
             PrinterCards.MACROS -> loadMacros()
             PrinterCards.CAMERA -> startCamera()

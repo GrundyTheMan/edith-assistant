@@ -75,6 +75,7 @@ internal fun StatusCard(ui: PrinterUi, state: PrinterState, is24Hour: Boolean, o
             Fact("Flow", PrinterFormat.factor(state.toolhead.extrudeFactor))
         }
         p.message?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        WatchLine(ui.watch, ui.now, ui.zone)
         // Jarvis's notes about an idle printer (it sends none while a print runs): a filament sensor that is off, an odd Z offset, a driver fault…
         if (p.state != PrinterStates.PRINTING && p.state != PrinterStates.PAUSED) ChecksList(checks)
         if (controls.mayControl && (p.state == PrinterStates.PRINTING || p.state == PrinterStates.PAUSED)) JobButtons(ui, state, controls, onSend)

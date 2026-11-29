@@ -43,6 +43,8 @@ data class PrinterUi(
     val presets: List<com.edith.app.printer.feed.Preset> = emptyList(),
     /** The order of the cards the owner arranged (A3). */
     val order: List<String> = PrinterCards.ALL,
+    /** The print watch as Jarvis last said it (null from a Jarvis that does not say). */
+    val watch: com.edith.app.printer.feed.PrinterWatch? = null,
 ) {
     /** The printer's state to draw: the live one, or the last one while Jarvis is away. Null when there is none. */
     val state: PrinterState? get() = when (val s = screen) {
@@ -191,7 +193,7 @@ class PrinterViewModel(
     private var ticking: Job? = null
 
     val ui: StateFlow<PrinterUi> = combine(session.state, session.shared, prefs.collapsed, prefs.cardOrder, local) { screen, shared, collapsed, order, l ->
-        PrinterUi(screen, shared?.name?.takeIf { it.isNotBlank() } ?: "Printer", collapsed, l.dismissedAlert, l.now, clock.zone(), shared?.presets.orEmpty(), order = order)
+        PrinterUi(screen, shared?.name?.takeIf { it.isNotBlank() } ?: "Printer", collapsed, l.dismissedAlert, l.now, clock.zone(), shared?.presets.orEmpty(), order = order, watch = shared?.watch)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), PrinterUi(now = local.value.now, zone = clock.zone()))
 
     /** The page is on screen. */

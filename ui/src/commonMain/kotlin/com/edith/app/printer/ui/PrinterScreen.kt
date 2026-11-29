@@ -192,7 +192,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.SLOTS -> SlotsCard(state)
                     PrinterCards.FILES -> FilesCard(state, data.files, ui.now, ui.zone, a.loadFiles, a.setFileQuery, a.setPrintedOnly, a.openFile, a.closeFile, ctx, a.pickUpload, a.sendUpload, a.cancelUpload, a.clearUpload)
                     PrinterCards.OBJECTS -> ObjectsCard(state, ctx)
-                    PrinterCards.QUEUE -> QueueCard(state, ui.now, ui.zone, ctx)
+                    PrinterCards.QUEUE -> QueueCard(state, ui.now, ui.zone, ctx, data.tracking.answer?.tracking?.queueReminderAt)
                     PrinterCards.HISTORY -> HistoryCard(data.history, ui.now, ui.zone, a.moreHistory, data.tracking.answer)
                     PrinterCards.MAINTENANCE -> MaintenanceCard(data.tracking, ctx.mayControl, a.markMaintenanceDone, a.saveCosts, a.saveIntervals, a.clearTrackingError)
                     PrinterCards.CONSOLE -> ConsoleCard(data.console, a.setHideValues, a.clearConsole, ctx, a.rememberConsoleLine)

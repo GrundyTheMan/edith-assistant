@@ -22,6 +22,12 @@ internal class FakePrinterRoutes : PrinterRoutes {
     override suspend fun controls(on: Boolean): FeedResult<ArmState> { controlsCalls += on; return FeedResult.Ok(ArmState(on, if (on) armUntil else null)) }
     // What the other routes answer, and what they were asked: tests set these.
     var temperaturesAnswer: FeedResult<List<TempSeries>> = FeedResult.Ok(emptyList())
+    var calibrationAnswer: FeedResult<CalibrationAnswer> = FeedResult.Ok(CalibrationAnswer())
+    var checksAnswer: FeedResult<ChecksAnswer> = FeedResult.Ok(ChecksAnswer())
+    var trackingAnswer: FeedResult<TrackingAnswer> = FeedResult.Ok(TrackingAnswer())
+    override suspend fun calibration(force: Boolean) = calibrationAnswer
+    override suspend fun checks(force: Boolean) = checksAnswer
+    override suspend fun tracking() = trackingAnswer
     var historyAnswer: (Int) -> FeedResult<HistoryAnswer> = { FeedResult.Ok(HistoryAnswer()) }
     var filesAnswer: FeedResult<FilesAnswer> = FeedResult.Ok(FilesAnswer())
     var detailAnswer: FeedResult<PrinterFileDetail> = FeedResult.Ok(PrinterFileDetail())
