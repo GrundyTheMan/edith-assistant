@@ -117,6 +117,7 @@ The tool list is identical on both: time, weather, web search, page reading, cal
 | F8 | Live view | **Built, unproven** | Blink: `BlinkStreamRunner` + `LocalHlsServer` + Apple's player; Ring: WebRTC from Swift (`RingRtc.swift`). Both show diagnostic lines under the picture |
 | F9 | Camera alerts | **By design** (D53), closed: **half built** (K6.2) | while open plus a summary; while closed waits on Jarvis sending pushes |
 | F10, F11 | 3D printer, printer page through Jarvis | Same | `IosPrinterScreen` over shared screens |
+| Parity round 2 (28 Nov) | Printer page: alerts, recordings (Save), live stream and screen taps, Calibration with the bed-leveling helper, checks, Maintenance, History picture | Same shared cards; per platform only the Save file picker (`AndroidPrinterScreen`, `IosPrinterScreen`) and the alert delivery (Android service, Apple push) | `PrinterParityTest`; plan `printer-parity-plan.md`; owner's checks `printer-real-printer-checklist.md`. iPhone unproven: the live stream's incremental body, the push registration (`PushBridge.swift` not compiled locally) |
 
 ## G. Settings
 
