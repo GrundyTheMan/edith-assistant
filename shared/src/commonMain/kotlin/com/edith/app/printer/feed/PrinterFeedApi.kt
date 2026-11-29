@@ -132,6 +132,13 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
     override suspend fun picture(id: String): FeedResult<ByteArray> =
         map(api.getBytes(printer("pictures", id))) { it.body }
 
+    /** The Calibration card's reading: stepper drivers are read over their wire, so Jarvis allows one real read per 10 s and refuses it while a print runs unless [force]. */
+    override suspend fun calibration(force: Boolean): FeedResult<CalibrationAnswer> =
+        api.getJson(printer("calibration"), if (force) mapOf("force" to "1") else emptyMap(), CalibrationAnswer.serializer(), readTimeoutS = 40)
+
+    override suspend fun checks(force: Boolean): FeedResult<ChecksAnswer> =
+        api.getJson(printer("checks"), if (force) mapOf("force" to "1") else emptyMap(), ChecksAnswer.serializer(), readTimeoutS = 40)
+
     /** Temperature presets and hidden macros, the two settings a phone may change (needs Controls). */
     override suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer> =
         api.postJson(printer("settings"), feedJson.encodeToString(SettingsRequest.serializer(), SettingsRequest(presets, hiddenMacros)), SettingsAnswer.serializer())

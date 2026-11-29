@@ -52,7 +52,7 @@ internal fun statusTitle(print: PrintInfo): String = when {
 /** The Status card (C39 8.4): the job, its progress, and the numbers that matter while it prints. Controls come in stage 2. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun StatusCard(ui: PrinterUi, state: PrinterState, is24Hour: Boolean, onDismissAlert: (Long) -> Unit, controls: ControlUi = ControlUi(), onSend: (PrinterCommand) -> Unit = {}) {
+internal fun StatusCard(ui: PrinterUi, state: PrinterState, is24Hour: Boolean, onDismissAlert: (Long) -> Unit, controls: ControlUi = ControlUi(), onSend: (PrinterCommand) -> Unit = {}, checks: List<com.edith.app.printer.feed.PrinterCheck> = emptyList()) {
     val p = state.print
     val now = Instant.fromEpochMilliseconds(ui.now)
     Column(Modifier.testTag("status-card"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -75,6 +75,8 @@ internal fun StatusCard(ui: PrinterUi, state: PrinterState, is24Hour: Boolean, o
             Fact("Flow", PrinterFormat.factor(state.toolhead.extrudeFactor))
         }
         p.message?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        // Jarvis's notes about an idle printer (it sends none while a print runs): a filament sensor that is off, an odd Z offset, a driver fault…
+        if (p.state != PrinterStates.PRINTING && p.state != PrinterStates.PAUSED) ChecksList(checks)
         if (controls.mayControl && (p.state == PrinterStates.PRINTING || p.state == PrinterStates.PAUSED)) JobButtons(ui, state, controls, onSend)
         ui.alert?.let { alert ->
             Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small, modifier = Modifier.fillMaxWidth().testTag("status-alert")) {
