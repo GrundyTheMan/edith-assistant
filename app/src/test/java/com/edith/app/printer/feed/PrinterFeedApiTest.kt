@@ -271,6 +271,27 @@ class PrinterFeedApiTest {
         assertTrue(jpeg.contentEquals((r as FeedResult.Ok).value))
     }
 
+    // --- The camera stream (spec 14.8) ----------------------------------------------------------------------------------
+
+    @Test fun `the camera stream hands over each picture of the multipart answer`() = runBlocking {
+        val a = byteArrayOf(-1, -40, 1, -1, -39)
+        val b = byteArrayOf(-1, -40, 2, 2, -1, -39)
+        fun part(p: ByteArray) = "--jarvisframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${p.size}\r\n\r\n".toByteArray() + p + "\r\n".toByteArray()
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "multipart/x-mixed-replace; boundary=jarvisframe").body(Buffer().write(part(a) + part(b))).build())
+        val got = mutableListOf<ByteArray>()
+        val r = feed().cameraStream("video") { got += it }
+        assertEquals("/v1/printer/camera/video/stream", server.takeRequest().url.encodedPath)
+        assertTrue(r is FeedResult.Ok)
+        assertEquals(2, got.size)
+        assertTrue(a.contentEquals(got[0]) && b.contentEquals(got[1]))
+    }
+
+    @Test fun `a stream Jarvis refuses keeps its code so the caller can fall back`() = runBlocking {
+        server.enqueue(json("""{"error":{"code":"TOO_MANY","message":"Two camera views are already open."}}""", 429))
+        val r = feed().cameraStream("video") { }
+        assertTrue(r.toString(), r is FeedResult.Err && r.code == "TOO_MANY")
+    }
+
     // --- Calibration and checks (spec 16.1, 16.2) ---------------------------------------------------------------------
 
     @Test fun `calibration reads Jarvis's own shape and force is only sent when asked`() = runBlocking {

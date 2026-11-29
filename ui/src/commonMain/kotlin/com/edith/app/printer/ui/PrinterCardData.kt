@@ -631,12 +631,27 @@ class PrinterCardData(
         cameraJob?.cancel()
         cameraJob = scope.launch {
             var failures = 0
+            var streamSkip = 0   // loops left that use one-a-second pictures only, after the stream was refused
             while (isActive) {
                 val live = session.state.value as? PrinterScreenState.Live
                 val routes = session.routes()
                 val cameras = live?.data?.state?.cameras.orEmpty()
                 val chosen = PrinterCameras.choose(cameras, picked, prefs.cameraNow())?.id
                 if (live != null && routes != null && chosen != null && live.data.state.connection == Connections.READY) {
+                    // The live stream first (spec 6.9): every picture as it arrives. When Jarvis will not give one (two views are already open, an older Jarvis, a camera that
+                    // does not answer) the loop uses the one-a-second pictures below for a while and then tries the stream again.
+                    if (streamSkip > 0) streamSkip--
+                    else {
+                        var gotFrame = false
+                        val s = routes.cameraStream(chosen) { frame ->
+                            gotFrame = true; failures = 0
+                            camera = CameraUi(chosen, frame, camera.number + 1, offline = false)
+                            _ui.update { it.copy(camera = camera) }
+                        }
+                        if (gotFrame) { delay(STREAM_REOPEN_MS); continue }   // it ran and ended (Jarvis closes it after ten minutes): open it again
+                        if (s is FeedResult.Unauthorized) { delay(FRAME_MS); continue }
+                        streamSkip = STREAM_RETRY_LOOPS
+                    }
                     when (val r = routes.snapshot(chosen)) {
                         is FeedResult.Ok -> { failures = 0; camera = CameraUi(chosen, r.value, camera.number + 1, offline = false); _ui.update { it.copy(camera = camera) } }
                         else -> { failures++; if (failures >= 2) { camera = CameraUi(chosen, camera.frame, camera.number, offline = true); _ui.update { it.copy(camera = camera) } } }
@@ -660,5 +675,9 @@ class PrinterCardData(
          * commands and the other cards. Real live video is the camera stream of stage 4 (E14), which this does not replace.
          */
         const val FRAME_MS = 700L
+        /** After the live stream is refused, about 30 seconds of one-a-second pictures before it is tried again. */
+        const val STREAM_RETRY_LOOPS = 40
+        /** A stream that ended well is reopened after this long. */
+        const val STREAM_REOPEN_MS = 300L
     }
 }

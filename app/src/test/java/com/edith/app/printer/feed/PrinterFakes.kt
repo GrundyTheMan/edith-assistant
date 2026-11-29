@@ -42,6 +42,11 @@ internal class FakePrinterRoutes : PrinterRoutes {
     override suspend fun fileDetail(path: String): FeedResult<PrinterFileDetail> { detailPaths += path; return detailAnswer }
     override suspend fun history(start: Int): FeedResult<HistoryAnswer> { historyStarts += start; return historyAnswer(start) }
     override suspend fun snapshot(cameraId: String): FeedResult<ByteArray> { snapshotIds += cameraId; return snapshotAnswer() }
+    /** What `cameraStream` does: by default it is refused (the caller then uses pictures); a test gives frames to send and how it ends. */
+    var streamFrames: List<ByteArray> = emptyList()
+    var streamEnd: FeedResult<Unit> = FeedResult.Err(429, "TOO_MANY", "Two views are already open.", "")
+    val streamIds = mutableListOf<String>()
+    override suspend fun cameraStream(cameraId: String, onFrame: suspend (ByteArray) -> Unit): FeedResult<Unit> { streamIds += cameraId; streamFrames.forEach { onFrame(it) }; return streamEnd }
     /** What `command` was asked, and what it answers next (the default is Sent). */
     class CommandCall(val command: PrinterCommand, val via: String, val confirmed: Boolean, val dryRun: Boolean, val requestId: String?)
     val commandCalls = mutableListOf<CommandCall>()
