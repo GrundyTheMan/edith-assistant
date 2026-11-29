@@ -41,6 +41,7 @@ import com.edith.app.printer.feed.PrinterScreenState
 import com.edith.app.printer.feed.Connections
 import com.edith.app.printer.ui.cards.CalibrationCard
 import com.edith.app.printer.ui.cards.CameraCard
+import com.edith.app.printer.ui.cards.RecordingsCard
 import com.edith.app.printer.ui.cards.ControlsCtx
 import com.edith.app.printer.ui.cards.FirmwareRestartButton
 import com.edith.app.printer.ui.cards.ConsoleCard
@@ -199,6 +200,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.MACROS -> MacrosCard(data.macros, ctx, a.setMacroQuery, a.setHiddenMacros)
                     PrinterCards.MESH -> state.mesh?.let { MeshCard(it) }
                     PrinterCards.CALIBRATION -> CalibrationCard(data.calibration, a.loadCalibration)
+                    PrinterCards.RECORDINGS -> RecordingsCard(data.recordings, ui.now, ui.zone, a.loadRecordings, a.saveRecording, a.clearRecordingMessage)
                     PrinterCards.SYSTEM -> SystemCard(state, ctx)
                     else -> Unit
                 }
@@ -209,7 +211,6 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
 
 /** Which cards this printer has now, in the order of [PrinterCards.ALL]. Macros come in stage 2 and Recordings in stage 4. */
 private fun shows(id: String, state: com.edith.app.printer.feed.PrinterState, mayControl: Boolean): Boolean = when (id) {
-    PrinterCards.RECORDINGS -> false
     // Every macro button is a control: a look-only phone has no Macros card at all.
     PrinterCards.MACROS -> mayControl
     PrinterCards.OBJECTS -> (state.print.state == "printing" || state.print.state == "paused") && state.objects.isNotEmpty()
@@ -226,6 +227,7 @@ private fun title(id: String) = when (id) {
     PrinterCards.CALIBRATION -> "Calibration"
     PrinterCards.MAINTENANCE -> "Maintenance"
     PrinterCards.MACROS -> "Macros"
+    PrinterCards.RECORDINGS -> "Recordings"
     else -> id.replaceFirstChar { it.uppercase() }
 }
 
@@ -260,6 +262,7 @@ fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pick
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
     back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
     cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, loadCalibration = data::loadCalibration, markMaintenanceDone = data::markMaintenanceDone, saveCosts = data::saveCosts, saveIntervals = data::saveIntervals, clearTrackingError = data::clearTrackingError, setHideValues = data::setHideValues,
+    loadRecordings = data::loadRecordings, saveRecording = data::saveRecording, clearRecordingMessage = data::clearRecordingMessage,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,
     setMacroQuery = data::setMacroQuery, setHiddenMacros = data::setHiddenMacros, rememberConsoleLine = data::rememberConsoleLine, savePresets = data::savePresets, clearPresetsError = data::clearPresetsError,

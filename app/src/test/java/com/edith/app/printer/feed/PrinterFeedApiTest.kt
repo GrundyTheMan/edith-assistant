@@ -291,6 +291,34 @@ class PrinterFeedApiTest {
         assertEquals("1", server.takeRequest().url.queryParameter("force"))
     }
 
+    // --- Recordings (spec 6.11) ---------------------------------------------------------------------------------------
+
+    @Test fun `recordings read Jarvis's own list and a path is asked for whole`() = runBlocking {
+        server.enqueue(json("""{"folders":["timelapse"],"recordings":[{"path":"timelapse/cube.mp4","name":"cube.mp4","title":"Cube","size":48000000,"time":1000,"job":{"id":"1","filename":"cube.gcode","status":"completed","printDuration":600.0}},{"path":"camera/jpeg/vase","name":"vase","title":"Vase","size":10,"time":5,"frames":120}],"sshError":"x"}"""))
+        val list = (feed().recordings() as FeedResult.Ok).value
+        assertEquals("/v1/printer/recordings", server.takeRequest().url.encodedPath)
+        assertEquals(listOf("timelapse/cube.mp4", "camera/jpeg/vase"), list.recordings.map { it.path })
+        assertEquals("completed", list.recordings[0].job?.status)
+        assertEquals(120, list.recordings[1].frames)
+        assertEquals("x", list.sshError)
+        server.enqueue(json("""{"thumbnail":"data:image/jpeg;base64,AAAA","duration":95.5}"""))
+        val info = (feed().recordingInfo("timelapse/cube.mp4") as FeedResult.Ok).value
+        val asked = server.takeRequest().url
+        assertEquals("/v1/printer/recordings/info", asked.encodedPath)
+        assertEquals("timelapse/cube.mp4", asked.queryParameter("path"))
+        assertEquals(95.5, info.duration ?: 0.0, 0.0)
+    }
+
+    @Test fun `a recording video comes back as its bytes`() = runBlocking {
+        val video = byteArrayOf(0, 0, 0, 24, 102, 116, 121, 112)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "video/mp4").body(Buffer().write(video)).build())
+        val r = feed().recordingVideo("timelapse/cube.mp4")
+        val asked = server.takeRequest().url
+        assertEquals("/v1/printer/recordings/video", asked.encodedPath)
+        assertEquals("timelapse/cube.mp4", asked.queryParameter("path"))
+        assertTrue(video.contentEquals((r as FeedResult.Ok).value))
+    }
+
     @Test fun `calibration refused while a print runs keeps Jarvis's words and its code`() = runBlocking {
         server.enqueue(json("""{"error":{"code":"REFUSED","message":"Not while printing: the printer would stop answering for several seconds."}}""", 422))
         val r = feed().calibration(force = false)

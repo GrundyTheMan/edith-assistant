@@ -25,6 +25,14 @@ internal class FakePrinterRoutes : PrinterRoutes {
     var calibrationAnswer: FeedResult<CalibrationAnswer> = FeedResult.Ok(CalibrationAnswer())
     var checksAnswer: FeedResult<ChecksAnswer> = FeedResult.Ok(ChecksAnswer())
     var trackingAnswer: FeedResult<TrackingAnswer> = FeedResult.Ok(TrackingAnswer())
+    var recordingsAnswer: FeedResult<RecordingList> = FeedResult.Ok(RecordingList())
+    var recordingInfoAnswer: (String) -> FeedResult<RecordingInfo> = { FeedResult.Ok(RecordingInfo()) }
+    var recordingVideoAnswer: (String) -> FeedResult<ByteArray> = { FeedResult.Ok(byteArrayOf(1, 2, 3, 4)) }
+    val recordingInfoPaths = mutableListOf<String>()
+    val recordingVideoPaths = mutableListOf<String>()
+    override suspend fun recordings() = recordingsAnswer
+    override suspend fun recordingInfo(path: String): FeedResult<RecordingInfo> { recordingInfoPaths += path; return recordingInfoAnswer(path) }
+    override suspend fun recordingVideo(path: String): FeedResult<ByteArray> { recordingVideoPaths += path; return recordingVideoAnswer(path) }
     override suspend fun calibration(force: Boolean) = calibrationAnswer
     override suspend fun checks(force: Boolean) = checksAnswer
     override suspend fun tracking() = trackingAnswer

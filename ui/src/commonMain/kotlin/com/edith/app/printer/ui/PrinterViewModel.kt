@@ -142,6 +142,10 @@ data class PrinterActions(
     val saveCosts: (com.edith.app.printer.feed.PrinterCosts) -> Unit = {},
     val saveIntervals: (Map<String, Double>) -> Unit = {},
     val clearTrackingError: () -> Unit = {},
+    /** The Recordings card: read the list, download one (after the owner saw its size and said yes), and clear the note about how that ended. */
+    val loadRecordings: () -> Unit = {},
+    val saveRecording: (String) -> Unit = {},
+    val clearRecordingMessage: () -> Unit = {},
     val setHideValues: (Boolean) -> Unit = {},
     val clearConsole: () -> Unit = {},
     val loadFiles: (Boolean) -> Unit = {},

@@ -60,7 +60,7 @@ import kotlinx.datetime.TimeZone
 
 /** Decodes a picture off the main thread (L39) and keeps only the newest as a bitmap. */
 @Composable
-private fun rememberDecoded(key: Any?, bytes: () -> ByteArray?): ImageBitmap? {
+internal fun rememberDecoded(key: Any?, bytes: () -> ByteArray?): ImageBitmap? {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(key) {
         val data = bytes() ?: return@LaunchedEffect
