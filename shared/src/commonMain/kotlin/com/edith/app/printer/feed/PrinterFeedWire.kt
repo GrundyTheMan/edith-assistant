@@ -255,6 +255,10 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val end: Long? = null,
     val printDuration: Double = 0.0,
     val filamentUsed: Double = 0.0,
+    /** How the print ended in the page's words (`completed`, `cancelled`, `failed`, `inProgress`); null from a Jarvis before spec 16.3. */
+    val outcome: String? = null,
+    /** What the print cost (filament plus electricity) in the owner's currency, when prices are set. */
+    val cost: Double? = null,
 )
 
 @Serializable data class HistoryTotals(
@@ -403,3 +407,79 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 
 /** `GET /v1/printer/checks`: [restartNote] says what a Klipper or firmware restart would throw away, or null when nothing. */
 @Serializable data class ChecksAnswer(val checks: List<PrinterCheck> = emptyList(), val restartNote: String? = null)
+
+// --- Maintenance, costs and how prints ended (spec 16.3; Jarvis's `src/shared/printerTracking.ts`) ------------------------------------
+
+/** The prices behind the cost estimates. All optional; the owner sets them, Jarvis keeps them (the phone may change them, spec 16.3). */
+@Serializable data class PrinterCosts(
+    /** What one roll costs. */
+    val rollPrice: Double? = null,
+    /** What one roll weighs, g (Jarvis assumes 1000). */
+    val rollGrams: Double? = null,
+    /** The printer's average power draw while printing, W (Jarvis assumes 150). */
+    val watts: Double? = null,
+    /** What a kWh costs; electricity is only costed once this is set. */
+    val kwhPrice: Double? = null,
+    /** Shown before an amount, e.g. "$". */
+    val currency: String? = null,
+)
+
+/** Where the totals stood when a job was marked done: ms since 1970, and print seconds. */
+@Serializable data class MaintenanceMark(val at: Long = 0, val printTime: Double = 0.0)
+
+@Serializable data class PrinterTracking(
+    val costs: PrinterCosts? = null,
+    val maintenance: Map<String, MaintenanceMark> = emptyMap(),
+    /** Print hours between jobs, where the owner changed the default. */
+    val intervals: Map<String, Double> = emptyMap(),
+    /** When Jarvis reminds the owner to start the print queue. Set on the PC only; the phone only shows it. */
+    val queueReminderAt: Long? = null,
+)
+
+/** One upkeep job's standing: [state] is `new` (never marked done), `ok`, `soon` or `due`. */
+@Serializable data class MaintenanceStatus(
+    val id: String = "",
+    val label: String = "",
+    val hint: String = "",
+    val everyHours: Double = 0.0,
+    val state: String = "new",
+    /** Print hours since it was marked done. */
+    val hoursSince: Double? = null,
+    /** Print hours until it is due, negative once overdue. */
+    val hoursLeft: Double? = null,
+    val doneAt: Long? = null,
+)
+
+@Serializable data class InsightsMonth(val month: String = "", val finished: Int = 0, val completed: Int = 0)
+
+@Serializable data class InsightsDay(val day: String = "", val finished: Int = 0, val completed: Int = 0)
+
+/** How the listed prints ended (Jarvis counts; Edith draws). [rate] is 0 to 1, or null with nothing finished. */
+@Serializable data class Insights(
+    val finished: Int = 0,
+    val rate: Double? = null,
+    val months: List<InsightsMonth> = emptyList(),
+    val weekdays: List<InsightsDay> = emptyList(),
+    /** The newest prints that did not complete. */
+    val lost: List<HistoryJob> = emptyList(),
+)
+
+@Serializable data class MaintenanceTask(val id: String = "", val label: String = "", val hint: String = "", val everyHours: Double = 0.0)
+
+@Serializable data class TrackingTotals(val printSeconds: Double = 0.0)
+
+/** `GET` and `POST /v1/printer/tracking` answer this. */
+@Serializable data class TrackingAnswer(
+    val tracking: PrinterTracking = PrinterTracking(),
+    val maintenance: List<MaintenanceStatus> = emptyList(),
+    val insights: Insights = Insights(),
+    val totals: TrackingTotals = TrackingTotals(),
+    val tasks: List<MaintenanceTask> = emptyList(),
+)
+
+/** `POST /v1/printer/tracking`: at least one key. [costs] replaces the prices, [intervals] is merged per job, [markDone] is a job id (Jarvis uses its own totals and clock). */
+@Serializable data class TrackingRequest(
+    val costs: PrinterCosts? = null,
+    val intervals: Map<String, Double>? = null,
+    val markDone: String? = null,
+)

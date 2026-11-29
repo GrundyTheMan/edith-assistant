@@ -136,6 +136,12 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
     override suspend fun calibration(force: Boolean): FeedResult<CalibrationAnswer> =
         api.getJson(printer("calibration"), if (force) mapOf("force" to "1") else emptyMap(), CalibrationAnswer.serializer(), readTimeoutS = 40)
 
+    override suspend fun tracking(): FeedResult<TrackingAnswer> = api.getJson(printer("tracking"), serializer = TrackingAnswer.serializer())
+
+    /** Only the keys that are set go on the wire (Jarvis refuses an empty body and any other key). */
+    override suspend fun setTracking(request: TrackingRequest): FeedResult<TrackingAnswer> =
+        api.postJson(printer("tracking"), feedJson.encodeToString(TrackingRequest.serializer(), request), TrackingAnswer.serializer())
+
     override suspend fun checks(force: Boolean): FeedResult<ChecksAnswer> =
         api.getJson(printer("checks"), if (force) mapOf("force" to "1") else emptyMap(), ChecksAnswer.serializer(), readTimeoutS = 40)
 

@@ -4,6 +4,11 @@ import com.edith.app.jarvis.FeedResult
 import com.edith.app.printer.MemoryPrinterPrefs
 import com.edith.app.printer.PrinterCards
 import com.edith.app.printer.feed.CalibrationAnswer
+import com.edith.app.printer.feed.Insights
+import com.edith.app.printer.feed.MaintenanceStatus
+import com.edith.app.printer.feed.PrinterCosts
+import com.edith.app.printer.feed.TrackingAnswer
+import com.edith.app.printer.feed.TrackingRequest
 import com.edith.app.printer.feed.CalibrationMcu
 import com.edith.app.printer.feed.ChecksAnswer
 import com.edith.app.printer.feed.Connections
@@ -329,6 +334,67 @@ class PrinterCardDataTest {
         r.routes.checksAnswer = FeedResult.Unreachable
         r.data.visible(PrinterCards.STATUS, true); runCurrent()
         assertEquals(ChecksUi(), r.data.ui.value.checks)
+        r.data.detached()
+    }
+
+    // --- Maintenance, prices and outcomes (plan B3) --------------------------------------------------------------------
+
+    private val upkeep = TrackingAnswer(
+        maintenance = listOf(MaintenanceStatus("nozzle", "Nozzle", "Clean it", 200.0, "ok", 1.0, 199.0), MaintenanceStatus("bed", "Print bed", "Wash it", 100.0, "new")),
+        insights = Insights(finished = 3, rate = 0.67),
+    )
+
+    @Test fun `Maintenance and History each read the tracking once`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.trackingAnswer = FeedResult.Ok(upkeep)
+        r.data.visible(PrinterCards.MAINTENANCE, true); runCurrent()
+        assertEquals(1, r.routes.trackingCalls)
+        assertEquals(listOf("ok", "new"), r.data.ui.value.tracking.answer?.maintenance?.map { it.state })
+        r.data.visible(PrinterCards.HISTORY, true); runCurrent()
+        assertEquals("History reuses what Maintenance read", 1, r.routes.trackingCalls)
+        r.data.detached()
+    }
+
+    @Test fun `History alone reads the tracking for its insights`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.trackingAnswer = FeedResult.Ok(upkeep)
+        r.data.visible(PrinterCards.HISTORY, true); runCurrent()
+        assertEquals(1, r.routes.trackingCalls)
+        assertEquals(3, r.data.ui.value.tracking.answer?.insights?.finished)
+        r.data.detached()
+    }
+
+    @Test fun `Done sends only the job and keeps what Jarvis answers`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.setTrackingAnswer = { FeedResult.Ok(upkeep.copy(maintenance = upkeep.maintenance.map { m -> if (m.id == "bed") m.copy(state = "ok", hoursLeft = 100.0) else m })) }
+        r.data.markMaintenanceDone("bed"); runCurrent()
+        assertEquals(listOf(TrackingRequest(markDone = "bed")), r.routes.trackingRequests)
+        assertEquals("ok", r.data.ui.value.tracking.answer?.maintenance?.last()?.state)
+        assertEquals(1, r.data.ui.value.tracking.saved)
+        assertFalse(r.data.ui.value.tracking.saving)
+    }
+
+    @Test fun `saving prices and intervals each send their own key`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.setTrackingAnswer = { FeedResult.Ok(upkeep) }
+        r.data.saveCosts(PrinterCosts(rollPrice = 24.5)); runCurrent()
+        r.data.saveIntervals(mapOf("nozzle" to 150.0)); runCurrent()
+        assertEquals(listOf(TrackingRequest(costs = PrinterCosts(rollPrice = 24.5)), TrackingRequest(intervals = mapOf("nozzle" to 150.0))), r.routes.trackingRequests)
+        assertEquals(2, r.data.ui.value.tracking.saved)
+    }
+
+    @Test fun `a refused change shows the reason and does not count as saved`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.trackingAnswer = FeedResult.Ok(upkeep)
+        r.data.visible(PrinterCards.MAINTENANCE, true); runCurrent()
+        r.routes.setTrackingAnswer = { FeedResult.Err(400, "BAD_REQUEST", "The roll price must be above 0 and at most 10000.", "") }
+        r.data.saveCosts(PrinterCosts(rollPrice = 0.0)); runCurrent()
+        assertNotNull(r.data.ui.value.tracking.error)
+        assertEquals(0, r.data.ui.value.tracking.saved)
+        assertFalse(r.data.ui.value.tracking.saving)
+        assertNotNull("what was shown stays", r.data.ui.value.tracking.answer)
+        r.data.clearTrackingError()
+        assertNull(r.data.ui.value.tracking.error)
         r.data.detached()
     }
 }

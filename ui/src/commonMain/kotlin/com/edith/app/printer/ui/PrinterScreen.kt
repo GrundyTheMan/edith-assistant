@@ -49,6 +49,7 @@ import com.edith.app.printer.ui.cards.FilesCard
 import com.edith.app.printer.ui.cards.HistoryCard
 import com.edith.app.printer.ui.cards.LimitsCard
 import com.edith.app.printer.ui.cards.MacrosCard
+import com.edith.app.printer.ui.cards.MaintenanceCard
 import com.edith.app.printer.ui.cards.MeshCard
 import com.edith.app.printer.ui.cards.ObjectsCard
 import com.edith.app.printer.ui.cards.QueueCard
@@ -192,7 +193,8 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.FILES -> FilesCard(state, data.files, ui.now, ui.zone, a.loadFiles, a.setFileQuery, a.setPrintedOnly, a.openFile, a.closeFile, ctx, a.pickUpload, a.sendUpload, a.cancelUpload, a.clearUpload)
                     PrinterCards.OBJECTS -> ObjectsCard(state, ctx)
                     PrinterCards.QUEUE -> QueueCard(state, ui.now, ui.zone, ctx)
-                    PrinterCards.HISTORY -> HistoryCard(data.history, ui.now, ui.zone, a.moreHistory)
+                    PrinterCards.HISTORY -> HistoryCard(data.history, ui.now, ui.zone, a.moreHistory, data.tracking.answer)
+                    PrinterCards.MAINTENANCE -> MaintenanceCard(data.tracking, ctx.mayControl, a.markMaintenanceDone, a.saveCosts, a.saveIntervals, a.clearTrackingError)
                     PrinterCards.CONSOLE -> ConsoleCard(data.console, a.setHideValues, a.clearConsole, ctx, a.rememberConsoleLine)
                     PrinterCards.MACROS -> MacrosCard(data.macros, ctx, a.setMacroQuery, a.setHiddenMacros)
                     PrinterCards.MESH -> state.mesh?.let { MeshCard(it) }
@@ -222,6 +224,7 @@ private fun title(id: String) = when (id) {
     PrinterCards.SLOTS -> "Filament slots"
     PrinterCards.MESH -> "Bed mesh"
     PrinterCards.CALIBRATION -> "Calibration"
+    PrinterCards.MAINTENANCE -> "Maintenance"
     PrinterCards.MACROS -> "Macros"
     else -> id.replaceFirstChar { it.uppercase() }
 }
@@ -256,7 +259,7 @@ private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id
 fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pickUpload: () -> Unit = {}) = PrinterActions(
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
     back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
-    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, loadCalibration = data::loadCalibration, setHideValues = data::setHideValues,
+    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, loadCalibration = data::loadCalibration, markMaintenanceDone = data::markMaintenanceDone, saveCosts = data::saveCosts, saveIntervals = data::saveIntervals, clearTrackingError = data::clearTrackingError, setHideValues = data::setHideValues,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,
     setMacroQuery = data::setMacroQuery, setHiddenMacros = data::setHiddenMacros, rememberConsoleLine = data::rememberConsoleLine, savePresets = data::savePresets, clearPresetsError = data::clearPresetsError,
