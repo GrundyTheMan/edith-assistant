@@ -35,6 +35,13 @@ object ApplePush : PushSeam {
     /** Swift: the owner refused notifications, or Apple refused to register. */
     fun onDenied() { _denied.value = true }
 
-    /** Swift: the owner tapped a push. */
-    fun onTapped() { _tapped.value += 1 }
+    private val _printerTapped = MutableStateFlow(0)
+
+    /** Counts taps on a printer push (plan A4); the screen opens the Printer page each time it changes. */
+    val printerTapped: StateFlow<Int> get() = _printerTapped
+
+    /** Swift: the owner tapped a push; [kind] is the `kind` of its `edith` payload (`printer:finished`, `ring:doorbell`), empty when it has none. */
+    fun onTapped(kind: String) {
+        if (kind.startsWith("printer:")) _printerTapped.value += 1 else _tapped.value += 1
+    }
 }

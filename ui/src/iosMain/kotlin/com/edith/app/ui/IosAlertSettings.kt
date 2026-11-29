@@ -40,6 +40,8 @@ fun IosAlertSettings(home: Home, prefs: AlertPrefs, push: com.edith.app.alerts.p
         )
         if (alerting.none { it.state.collectAsState().value == ServiceState.Connected }) Text("Connect Ring or Blink in the smart-home section first.")
         alerting.forEach { service -> ServiceAlerts(service, choices, prefs) { block -> scope.launch { block() } } }
+        val printerOn by prefs.printerKinds.collectAsState(initial = emptySet())
+        com.edith.app.alerts.ui.PrinterAlertSwitches(printerOn, { kind, on -> scope.launch { prefs.setPrinter(kind, on) } })
         if (push != null) ClosedPushRow(push, prefs) { block -> scope.launch { block() } }
     }
 }

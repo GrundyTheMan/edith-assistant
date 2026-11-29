@@ -22,6 +22,10 @@ interface AlertPrefs {
     /** "Also when Edith is closed (through Jarvis)": the phone asks Jarvis to send Apple pushes (K6.2). Off until switched on. */
     val closedPush: Flow<Boolean> get() = kotlinx.coroutines.flow.flowOf(false)
     suspend fun setClosedPush(on: Boolean) {}
+
+    /** The printer alerts that are on (A4). All off until switched on. */
+    val printerKinds: Flow<Set<PrinterAlertKind>> get() = kotlinx.coroutines.flow.flowOf(emptySet())
+    suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) {}
 }
 
 /** Kept in the settings DataStore. */
@@ -29,6 +33,11 @@ class DataStoreAlertPrefs(private val store: DataStore<Preferences>) : AlertPref
     override val lastOpened: Flow<Long?> = store.data.map { it[OPENED] }
     override val closedPush: Flow<Boolean> = store.data.map { it[CLOSED_PUSH] == true }
     override suspend fun setClosedPush(on: Boolean) { store.edit { it[CLOSED_PUSH] = on } }
+
+    override val printerKinds: Flow<Set<PrinterAlertKind>> = store.data.map { p -> p[PRINTER_ON].orEmpty().mapNotNull { PrinterAlertKind.of(it) }.toSet() }
+    override suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) {
+        store.edit { p -> p[PRINTER_ON] = if (on) p[PRINTER_ON].orEmpty() + kind.wire else p[PRINTER_ON].orEmpty() - kind.wire }
+    }
 
     override suspend fun markOpened(atMs: Long) {
         store.edit { it[OPENED] = atMs }
@@ -46,6 +55,7 @@ class DataStoreAlertPrefs(private val store: DataStore<Preferences>) : AlertPref
     private companion object {
         val ON = stringSetPreferencesKey("alerts_on")
         val OPENED = longPreferencesKey("alerts_last_opened")
+        val PRINTER_ON = stringSetPreferencesKey("alerts_printer_on")
         val CLOSED_PUSH = androidx.datastore.preferences.core.booleanPreferencesKey("alerts_closed_push")
     }
 }
@@ -56,6 +66,9 @@ class MemoryAlertPrefs(initial: AlertChoices = AlertChoices()) : AlertPrefs {
     private val push = MutableStateFlow(false)
     override val closedPush: Flow<Boolean> = push.asStateFlow()
     override suspend fun setClosedPush(on: Boolean) { push.value = on }
+    private val printer = MutableStateFlow<Set<PrinterAlertKind>>(emptySet())
+    override val printerKinds: Flow<Set<PrinterAlertKind>> = printer.asStateFlow()
+    override suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) { printer.value = if (on) printer.value + kind else printer.value - kind }
     override val lastOpened: Flow<Long?> = opened.asStateFlow()
     override suspend fun markOpened(atMs: Long) { opened.value = atMs }
 

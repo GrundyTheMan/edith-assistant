@@ -14,4 +14,11 @@ object AlertTaps {
 
     fun request() { pending.value = true }
     fun consume() { pending.value = false }
+
+    /** The owner tapped a printer alert: the navigation opens the Printer page and calls [consumePrinter]. */
+    private val printerPending = MutableStateFlow(false)
+    val openPrinter: StateFlow<Boolean> = printerPending.asStateFlow()
+
+    fun requestPrinter() { printerPending.value = true }
+    fun consumePrinter() { printerPending.value = false }
 }

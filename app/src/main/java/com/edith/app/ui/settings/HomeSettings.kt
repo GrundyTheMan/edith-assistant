@@ -79,6 +79,8 @@ data class HomeSettingsUi(
     val alerts: List<AlertServiceRow> = emptyList(),
     /** What the paired Jarvis says about sharing the printer (C39): "Jarvis: sharing the printer (name)", "…not sharing…", "…not paired". */
     val printerJarvis: String = "",
+    /** The 3D printer alerts that are on (plan A4). */
+    val printerAlerts: Set<com.edith.app.alerts.PrinterAlertKind> = emptySet(),
 )
 
 /** Settings → Home (C25 §7). */
@@ -96,13 +98,14 @@ class HomeSettingsViewModel(
         }
     }
 
-    val state: StateFlow<HomeSettingsUi> = combine(services, home.choices, log, alertPrefs.choices) { s, c, l, a ->
+    val state: StateFlow<HomeSettingsUi> = combine(services, home.choices, log, alertPrefs.choices, alertPrefs.printerKinds) { s, c, l, a, pk ->
         HomeSettingsUi(
             services = s,
             hasDemo = home.hasDemo, demo = c.demo,
             hidden = c.hidden.map { it to (c.hiddenNames[it] ?: it.substringAfter(':')) }.sortedBy { it.second.lowercase() },
             log = l,
             printerJarvis = printerJarvisLine(),
+            printerAlerts = pk,
             alerts = s.filter { it.state == ServiceState.Connected && it.id in AlertCatalog.services }
                 .map { r -> AlertServiceRow(r.id, r.name, AlertCatalog.kindsOf(r.id).map { it to a.enabled(r.id, it) }) },
         )
@@ -110,6 +113,10 @@ class HomeSettingsViewModel(
 
     fun setAlert(serviceId: String, kind: AlertKind, on: Boolean) {
         viewModelScope.launch { alertPrefs.set(serviceId, kind, on) }
+    }
+
+    fun setPrinterAlert(kind: com.edith.app.alerts.PrinterAlertKind, on: Boolean) {
+        viewModelScope.launch { alertPrefs.setPrinter(kind, on) }
     }
 
     fun setDemo(on: Boolean) {
@@ -177,7 +184,7 @@ class HomeSettingsViewModel(
 @Composable
 fun HomeSection(vm: HomeSettingsViewModel = viewModel(factory = HomeSettingsViewModel.Factory)) {
     val ui by vm.state.collectAsStateWithLifecycle()
-    HomeSettingsContent(ui, vm::setDemo, vm::show, vm::signIn, vm::disconnect, vm::beginPage, vm::finishPage, vm::setAlert)
+    HomeSettingsContent(ui, vm::setDemo, vm::show, vm::signIn, vm::disconnect, vm::beginPage, vm::finishPage, vm::setAlert, vm::setPrinterAlert)
 }
 
 @Composable
@@ -190,6 +197,7 @@ fun HomeSettingsContent(
     onBeginPage: (serviceId: String) -> com.edith.app.home.PageSignInStart? = { null },
     onFinishPage: (serviceId: String, address: String, cookies: String, done: (SignInResult) -> Unit) -> Unit = { _, _, _, _ -> },
     onAlert: (serviceId: String, kind: AlertKind, on: Boolean) -> Unit = { _, _, _ -> },
+    onPrinterAlert: (com.edith.app.alerts.PrinterAlertKind, Boolean) -> Unit = { _, _ -> },
 ) {
     // C33: alerts show as notifications, which Android 13 and later let through only after the owner allows them.
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -239,6 +247,7 @@ fun HomeSettingsContent(
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(ui.printerJarvis, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("printer-jarvis-line"))
+            com.edith.app.alerts.ui.PrinterAlertSwitches(ui.printerAlerts, onPrinterAlert, onTurnOn = { askForNotifications() })
         }
         if (ui.alerts.isNotEmpty()) {
             Text("Alerts", style = MaterialTheme.typography.labelLarge)

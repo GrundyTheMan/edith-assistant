@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -50,13 +51,35 @@ class AlertService : Service() {
         if (!watching) {
             watching = true
             val watcher = AlertWatcher(container.activitySource, container.clock)
+            val printerWatcher = PrinterAlertWatcher(container.printerFeed, container.clock)
+            // Stops itself when neither the cameras nor the printer has an alert on.
             scope.launch {
-                container.alertPrefs.choices.map { it.any }.distinctUntilChanged().collect { if (!it) stop() }
+                combine(container.alertPrefs.choices, container.alertPrefs.printerKinds) { c, p -> c.any || p.isNotEmpty() }
+                    .distinctUntilChanged().collect { if (!it) stop() }
+            }
+            scope.launch {
+                while (isActive) {
+                    val on = container.alertPrefs.printerKinds.first()
+                    if (on.isEmpty()) { printerWatcher.reset(); delay(IDLE_MS); continue }
+                    val round = try {
+                        printerWatcher.check(on)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(LogTag.App, "A printer alert check failed (${e::class.simpleName})")
+                        PrinterAlertWatcher.Round(emptyList(), PrinterAlertWatcher.MAX_BACKOFF_MS)
+                    }
+                    for (alert in round.alerts) {
+                        notifier.showPrinter(alert)
+                        if (alert.picture != null) scope.launch { addPrinterPicture(printerWatcher, alert) }
+                    }
+                    delay(round.nextInMs)
+                }
             }
             scope.launch {
                 while (isActive) {
                     val choices = container.alertPrefs.choices.first()
-                    if (!choices.any) { stop(); return@launch }
+                    if (!choices.any) { delay(IDLE_MS); continue }   // only the printer is on: look again later for the cameras being switched on
                     val round = try {
                         watcher.check(choices)
                     } catch (e: kotlinx.coroutines.CancellationException) {
@@ -85,6 +108,13 @@ class AlertService : Service() {
         container.alertNotifier.show(alert, bitmap)
     }
 
+    /** A kept picture (a finished print, a watch problem) joins the notification a moment later; the text is already showing. */
+    private suspend fun addPrinterPicture(watcher: PrinterAlertWatcher, alert: PrinterAlert) {
+        val bytes = watcher.picture(alert.picture ?: return) ?: return
+        val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return
+        (application as EdithApp).container.alertNotifier.showPrinter(alert, bitmap)
+    }
+
     private fun stop() {
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
@@ -97,6 +127,7 @@ class AlertService : Service() {
 
     companion object {
         private const val NOTIFICATION_ID = 7003
+        private const val IDLE_MS = 30_000L
 
         /** Starts the service. It works while the app is on screen or just after boot; otherwise Android refuses and it is logged. */
         fun start(context: Context) {
@@ -114,9 +145,14 @@ class AlertService : Service() {
  * Starts [AlertService] when the owner switches the first alert on, and when Edith opens with alerts already on. Kept
  * apart from the service so the rule is testable.
  */
-class AlertKeepAlive(private val choices: kotlinx.coroutines.flow.Flow<AlertChoices>, private val startService: () -> Unit) {
+class AlertKeepAlive(
+    private val choices: kotlinx.coroutines.flow.Flow<AlertChoices>,
+    /** The printer alerts that are on: any of them also needs the service (plan A4). */
+    private val printer: kotlinx.coroutines.flow.Flow<Set<PrinterAlertKind>> = kotlinx.coroutines.flow.flowOf(emptySet()),
+    private val startService: () -> Unit,
+) {
     fun watch(scope: CoroutineScope) {
-        scope.launch { choices.map { it.any }.distinctUntilChanged().collect { if (it) startService() } }
+        scope.launch { combine(choices, printer) { c, p -> c.any || p.isNotEmpty() }.distinctUntilChanged().collect { if (it) startService() } }
     }
 }
 
@@ -128,7 +164,7 @@ class AlertBootReceiver : android.content.BroadcastReceiver() {
         CoroutineScope(Dispatchers.Default).launch {
             try {
                 val container = (context.applicationContext as EdithApp).container
-                if (container.alertPrefs.choices.first().any) AlertService.start(context.applicationContext)
+                if (container.alertPrefs.choices.first().any || container.alertPrefs.printerKinds.first().isNotEmpty()) AlertService.start(context.applicationContext)
             } finally {
                 pending.finish()
             }

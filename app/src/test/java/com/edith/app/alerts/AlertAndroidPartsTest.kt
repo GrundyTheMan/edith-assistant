@@ -31,6 +31,26 @@ class AlertAndroidPartsTest {
         assertEquals(1, starts)
     }
 
+    @Test fun `a printer alert alone starts watching too`() = runTest {
+        val printer = MutableStateFlow<Set<PrinterAlertKind>>(emptySet())
+        var starts = 0
+        AlertKeepAlive(MutableStateFlow(AlertChoices()), printer) { starts++ }.watch(backgroundScope)
+        runCurrent()
+        assertEquals(0, starts)
+        printer.value = setOf(PrinterAlertKind.Finished)
+        runCurrent()
+        assertEquals(1, starts)
+    }
+
+    @Test fun `a tap on a printer alert is remembered until the page takes it`() {
+        AlertTaps.consumePrinter()
+        assertFalse(AlertTaps.openPrinter.value)
+        AlertTaps.requestPrinter()
+        assertTrue(AlertTaps.openPrinter.value)
+        AlertTaps.consumePrinter()
+        assertFalse(AlertTaps.openPrinter.value)
+    }
+
     @Test fun `a tap on an alert is remembered until the Home tab takes it`() {
         AlertTaps.consume()
         assertFalse(AlertTaps.openClips.value)
