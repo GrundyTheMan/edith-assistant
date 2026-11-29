@@ -722,3 +722,19 @@ When a step is done, tell the Edith session the PR number and any shape that dif
 ### 16.8 Questions for the owner (do not guess)
 
 None open: the two decisions are above. If a route's gate is unclear (for example whether `calibration` while printing should be refused outright), the default is the page's behaviour.
+
+### 16.9 As built on the Jarvis side (merged 2026-11-28, Jarvis PRs 54 to 58) and what Edith did with it
+
+| Jarvis PR | Step | Edith uses it for |
+|---|---|---|
+| 54 | J5a `calibration` (one real read per 10 s, refused while a print runs unless `?force=1`) | Calibration card (`CalibrationAnswer`, Read anyway) and the bed-leveling helper's result |
+| 55 | J5b `checks` | warnings on the Print and Restart sheets and the Status card |
+| 56 | J5c `tracking` (read and write) | Maintenance card, prices and intervals editor, History cost and insights |
+| 57 | J5d events (nine kinds, `picture` id) and J5f Apple pushes | alert settings per kind, notification pictures, and **the History picture** |
+| 58 | J5e print watch in the shared entry | the Status card's watch line |
+
+Differences from the text of this part that Edith found:
+- **There is no per-job picture route.** A print's kept picture is reachable only through the `finished` or `failed` event that carries its id (`GET pictures/{id}`; Jarvis adds the id to those events when the event list is read). Edith's History card therefore reads the events and matches a job to the nearest such event within 10 minutes of its end (the rule Jarvis's own page uses). Only the last 50 events and pictures exist, so older prints have none.
+- `finalPicture` is classified in `printerParity.ts` as `GET /v1/printer/pictures/{id}`; the rest of the table is as in 16.1 to 16.6.
+
+**Not verified:** all of this against the real printer and a real phone. The owner's order of checks is in `printer-real-printer-checklist.md`.
