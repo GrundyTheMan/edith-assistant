@@ -118,4 +118,5 @@ A1, A2, A3 (small, visible, no dependencies) -> B0 (the spec, so Jarvis can star
 | A1 Camera default | built; unit tests; not tried on a phone |
 | A2 Pressure advance, "(adjusted)" time left | built; unit tests; not tried on a phone or the real printer |
 | A3 Arrange the Printer page's cards | built; unit tests; not tried on a phone |
-| A4 to A6, B1 to B7, C | not started |
+| A4 + B4 (alerts side) Print alerts, all nine kinds | built; unit tests; not tried on a phone. `PrinterAlertWatcher` (Android service and the iPhone's open-app loop), one switch per kind in Settings, `printer:<kind>` in the push registration, a tap opens the Printer page, the kept picture joins the Android notification. The iPhone tap routing is in `PushBridge.swift` (not compiled here). Jarvis PRs 54 to 58 are merged; the shapes are as in spec part 16, with these differences: calibration is refused `422 REFUSED` while a print runs, checks are `[]` while printing, finished and failed events get their picture only when asked a moment after the event, pushes use thread `printer-events`. |
+| A5, A6, B1 to B3, B4 (History picture), B5 to B7, C | not started |

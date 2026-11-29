@@ -46,6 +46,7 @@ class MainActivity : ComponentActivity() {
 
     private fun openClipsIfAsked(intent: Intent?) {
         if (intent?.action == AlertNotifier.ACTION_OPEN_CLIPS) AlertTaps.request()
+        if (intent?.action == AlertNotifier.ACTION_OPEN_PRINTER) AlertTaps.requestPrinter()
     }
 
     // C17b: Edith's network is blocked while she's off screen; the browser sign-in waits for her to be back.

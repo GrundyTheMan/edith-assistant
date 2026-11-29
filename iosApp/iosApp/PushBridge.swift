@@ -34,7 +34,9 @@ final class PushBridge: NSObject, UIApplicationDelegate, UNUserNotificationCente
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        ApplePush.shared.onTapped()
+        // The `edith` payload says what the push was about (`printer:finished`, `ring:doorbell`); a printer push opens the Printer page, the rest the clips.
+        let edith = response.notification.request.content.userInfo["edith"] as? [String: Any]
+        ApplePush.shared.onTapped(kind: (edith?["kind"] as? String) ?? "")
         completionHandler()
     }
 }

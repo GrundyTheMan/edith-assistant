@@ -565,7 +565,7 @@ class AppContainer(val app: Application) {
     val alertPrefs: AlertPrefs by lazy { DataStoreAlertPrefs(settingsStore.store) }
     val alertNotifier: AlertNotifier by lazy { AlertNotifier(app) }
     val activitySource: ActivitySource by lazy { ActivitySource { id, since -> home.activity(id, since) } }
-    val alertKeepAlive: AlertKeepAlive by lazy { AlertKeepAlive(alertPrefs.choices) { AlertService.start(app) } }
+    val alertKeepAlive: AlertKeepAlive by lazy { AlertKeepAlive(alertPrefs.choices, alertPrefs.printerKinds) { AlertService.start(app) } }
 
     val secretStore: SecretStore by lazy { KeystoreSecretStore(app) }
 

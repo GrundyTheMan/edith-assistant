@@ -81,6 +81,7 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
         env = (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("EdithPushEnv") as? String) ?: "sandbox",
         bundleId = platform.Foundation.NSBundle.mainBundle.bundleIdentifier ?: "",
         scope = app.container.appScope,
+        printerKinds = app.alertPrefs.printerKinds,
     ).also { it.run() }
     return ComposeUIViewController {
         EdithTheme {
@@ -109,6 +110,10 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                 // A tap on a camera push (Edith was closed): the Home tab's clips, as a tap on a banner does (K6.2).
                 val pushTaps by ApplePush.tapped.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(pushTaps) { if (pushTaps > 0) { showPrinter = false; tab = 1; homeVm.openClips(); app.alerts.dismissAll() } }
+                // A tap on a printer push opens the Printer page (plan A4).
+                val printerBanners by app.printerAlerts.banners.collectAsState()
+                val printerTaps by ApplePush.printerTapped.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(printerTaps) { if (printerTaps > 0) { showPrinter = true; app.printerAlerts.dismissAll() } }
                 val settingsVm = viewModel { com.edith.app.settings.SettingsViewModel(app.settings, app.container.modelCatalog, app.container.ollama, app.container.modelSelection, object : com.edith.app.core.permissions.LocalNetworkAccess { override fun isGranted() = true }, com.edith.app.settings.AtsPlainHttpRule) }
                 val webSearchVm = viewModel { com.edith.app.ui.settings.WebSearchSettingsViewModel(app.container.webSearchSetup, app.container.ollamaWeb) }
                 val attachmentsVm = viewModel { com.edith.app.ui.settings.AttachmentSettingsViewModel(app.settings, app.container.retention) }
@@ -167,12 +172,19 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                             )
                         }
                         // New camera alerts while the app is open, over whatever tab is showing.
-                        com.edith.app.alerts.ui.AlertBanners(
-                            banners,
-                            onOpenClips = { showPrinter = false; tab = 1; homeVm.openClips(); app.alerts.dismissAll() },
-                            onDismiss = app.alerts::dismiss,
-                            modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter),
-                        )
+                        Column(Modifier.align(androidx.compose.ui.Alignment.TopCenter)) {
+                            com.edith.app.alerts.ui.AlertBanners(
+                                banners,
+                                onOpenClips = { showPrinter = false; tab = 1; homeVm.openClips(); app.alerts.dismissAll() },
+                                onDismiss = app.alerts::dismiss,
+                            )
+                            // The 3D printer's alerts (plan A4): the same place, with a way to the Printer page.
+                            com.edith.app.alerts.ui.PrinterAlertBanners(
+                                printerBanners,
+                                onOpenPrinter = { showPrinter = true; app.printerAlerts.dismissAll() },
+                                onDismiss = app.printerAlerts::dismiss,
+                            )
+                        }
                         crashReport?.let {
                             com.edith.app.ui.components.CrashBanner(it, onDismiss = { crash.dismiss(); crashReport = null }, modifier = Modifier.align(androidx.compose.ui.Alignment.TopCenter))
                         }

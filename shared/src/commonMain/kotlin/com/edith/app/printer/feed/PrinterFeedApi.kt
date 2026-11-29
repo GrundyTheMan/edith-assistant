@@ -129,6 +129,9 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
         return api.getJson(printer("events"), query, EventsAnswer.serializer(), readTimeoutS = (waitS.coerceAtMost(MAX_WAIT_S) + 15).toLong())
     }
 
+    override suspend fun picture(id: String): FeedResult<ByteArray> =
+        map(api.getBytes(printer("pictures", id))) { it.body }
+
     /** Temperature presets and hidden macros, the two settings a phone may change (needs Controls). */
     override suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer> =
         api.postJson(printer("settings"), feedJson.encodeToString(SettingsRequest.serializer(), SettingsRequest(presets, hiddenMacros)), SettingsAnswer.serializer())

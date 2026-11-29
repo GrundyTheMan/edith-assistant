@@ -79,6 +79,15 @@ fun EdithNavHost(banner: @Composable () -> Unit = {}) {
         }
     }
 
+    // A tapped printer alert opens the Printer page (plan A4), reached from Home as the printer tile does.
+    val openPrinter by AlertTaps.openPrinter.collectAsStateWithLifecycle()
+    LaunchedEffect(openPrinter) {
+        if (openPrinter) {
+            navController.navigate(PRINTER_ROUTE) { launchSingleTop = true }
+            AlertTaps.consumePrinter()
+        }
+    }
+
     Scaffold(
         topBar = banner,
         bottomBar = {

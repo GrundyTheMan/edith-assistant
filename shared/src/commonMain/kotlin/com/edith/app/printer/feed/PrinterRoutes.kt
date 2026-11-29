@@ -19,6 +19,8 @@ interface PrinterRoutes {
     suspend fun controls(on: Boolean): FeedResult<ArmState>
     suspend fun command(command: PrinterCommand, via: String, confirmed: Boolean, dryRun: Boolean, requestId: String?): CommandAnswer
     suspend fun events(after: Long?, waitS: Int): FeedResult<EventsAnswer>
+    /** A picture Jarvis kept for an event (a finished print, a watch problem): JPEG bytes. Jarvis keeps the last 50. */
+    suspend fun picture(id: String): FeedResult<ByteArray> = FeedResult.Unreachable
     suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer>
     /** Sends a file (stage 3); [onProgress] gets the bytes sent so far. Cancelling the coroutine aborts the request. */
     suspend fun upload(name: String, source: Source, size: Long, onProgress: (Long) -> Unit = {}): FeedResult<String>

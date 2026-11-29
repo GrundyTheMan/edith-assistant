@@ -38,7 +38,8 @@ class PushRegistrationTest {
         val enabled = MutableStateFlow(true)
         val choices = MutableStateFlow(AlertChoices(setOf("ring:Doorbell", "blink:Motion")))
         val paired = MutableStateFlow(true)
-        val registration = PushRegistration(seam, feed, enabled, choices, paired, env = "production", bundleId = "com.example.app", scope = scope)
+        val printer = MutableStateFlow<Set<com.edith.app.alerts.PrinterAlertKind>>(emptySet())
+        val registration = PushRegistration(seam, feed, enabled, choices, paired, env = "production", bundleId = "com.example.app", scope = scope, printerKinds = printer)
             .also { it.run() }
     }
 
@@ -117,6 +118,23 @@ class PushRegistrationTest {
         r.feed.registerResult = FeedResult.Unauthorized
         r.seam.token.value = "ffff0000"
         assertEquals(PushState.NoJarvis, r.registration.state.value)
+    }
+
+    @Test fun printerKindsAreRegisteredAsPrinterColonKindNextToTheCameraOnes() = runTest {
+        val r = rig()
+        r.seam.token.value = "abcd1234"
+        r.printer.value = setOf(com.edith.app.alerts.PrinterAlertKind.Finished, com.edith.app.alerts.PrinterAlertKind.QueueReminder)
+        assertEquals(listOf("blink:motion", "printer:finished", "printer:queue-reminder", "ring:doorbell"), r.feed.registered.last().kinds)
+    }
+
+    @Test fun aPrinterAlertAloneIsEnoughToRegister() = runTest {
+        val r = rig()
+        r.choices.value = AlertChoices()
+        r.seam.token.value = "abcd1234"
+        assertEquals(PushState.NoKinds, r.registration.state.value)
+        r.printer.value = setOf(com.edith.app.alerts.PrinterAlertKind.Failed)
+        assertEquals(listOf("printer:failed"), r.feed.registered.last().kinds)
+        assertEquals(PushState.Registered, r.registration.state.value)
     }
 
     @Test fun saysWhenJarvisHasNoPushKeyYet() = runTest {

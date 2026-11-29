@@ -304,6 +304,8 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val kind: String = "",
     val title: String = "",
     val text: String = "",
+    /** The id of a kept picture (`GET /v1/printer/pictures/{id}`), when the event has one (spec 16.4). */
+    val picture: String? = null,
 )
 
 @Serializable data class EventsAnswer(val seq: Long = 0, val events: List<FeedEvent> = emptyList())

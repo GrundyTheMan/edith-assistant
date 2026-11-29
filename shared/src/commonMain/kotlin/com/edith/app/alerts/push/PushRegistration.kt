@@ -1,6 +1,7 @@
 package com.edith.app.alerts.push
 
 import com.edith.app.alerts.AlertChoices
+import com.edith.app.alerts.PrinterAlertKind
 import com.edith.app.jarvis.FeedResult
 import com.edith.app.jarvis.JarvisApi
 import com.edith.app.jarvis.feedJson
@@ -86,6 +87,8 @@ class PushRegistration(
     private val env: String,
     private val bundleId: String,
     private val scope: CoroutineScope,
+    /** The printer alerts that are on; they are registered as `printer:<kind>` (spec 16.6). */
+    private val printerKinds: Flow<Set<PrinterAlertKind>> = kotlinx.coroutines.flow.flowOf(emptySet()),
 ) {
     private val _state = MutableStateFlow<PushState>(PushState.Off)
     val state: StateFlow<PushState> = _state.asStateFlow()
@@ -98,7 +101,8 @@ class PushRegistration(
         if (started) return
         started = true
         scope.launch {
-            combine(enabled, choices, paired, seam.token, seam.denied) { on, c, p, t, d -> Inputs(on, kinds(c), p, t, d) }
+            val all = combine(choices, printerKinds) { c, pr -> (kinds(c) + pr.map { it.pushKind }).sorted() }
+            combine(enabled, all, paired, seam.token, seam.denied) { on, k, p, t, d -> Inputs(on, k, p, t, d) }
                 .distinctUntilChanged()
                 .collect { sync(it) }
         }
