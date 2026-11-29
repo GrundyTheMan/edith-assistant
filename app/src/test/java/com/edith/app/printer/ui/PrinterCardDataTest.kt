@@ -374,6 +374,80 @@ class PrinterCardDataTest {
         assertFalse(r.data.ui.value.tracking.saving)
     }
 
+    // --- Recordings (spec 6.11) ---------------------------------------------------------------------------------------
+
+    private val timelapse = com.edith.app.printer.feed.Recording("timelapse/cube.mp4", "cube.mp4", "Cube", size = 48_000_000, time = 1_000)
+    private val frameSet = com.edith.app.printer.feed.Recording("camera/jpeg/vase", "vase", "Vase", size = 1_000, time = 500, frames = 120)
+
+    @Test fun `opening Recordings lists them then reads each picture and length except a frame set`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.recordingsAnswer = FeedResult.Ok(com.edith.app.printer.feed.RecordingList(recordings = listOf(timelapse, frameSet)))
+        r.routes.recordingInfoAnswer = { FeedResult.Ok(com.edith.app.printer.feed.RecordingInfo("data:image/jpeg;base64,AAAA", 95.0)) }
+        r.data.visible(PrinterCards.RECORDINGS, true); runCurrent()
+        assertEquals(2, r.data.ui.value.recordings.list?.recordings?.size)
+        assertEquals(listOf("timelapse/cube.mp4"), r.routes.recordingInfoPaths)
+        assertEquals(95.0, r.data.ui.value.recordings.info.getValue("timelapse/cube.mp4").duration ?: 0.0, 0.0)
+        assertTrue("no video is downloaded by opening the card", r.routes.recordingVideoPaths.isEmpty())
+        r.data.detached()
+    }
+
+    @Test fun `a list that cannot be read is Jarvis words and a second ask can work`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.recordingsAnswer = FeedResult.Unreachable
+        r.data.visible(PrinterCards.RECORDINGS, true); runCurrent()
+        assertNotNull(r.data.ui.value.recordings.error)
+        r.routes.recordingsAnswer = FeedResult.Ok(com.edith.app.printer.feed.RecordingList(sshError = "Recordings are not set up."))
+        r.data.loadRecordings(); runCurrent()
+        assertNull(r.data.ui.value.recordings.error)
+        assertEquals("Recordings are not set up.", r.data.ui.value.recordings.list?.sshError)
+        r.data.detached()
+    }
+
+    @Test fun `Save downloads the one video and hands it to the phone under its own name`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.recordingsAnswer = FeedResult.Ok(com.edith.app.printer.feed.RecordingList(recordings = listOf(timelapse)))
+        var name: String? = null
+        var bytes: ByteArray? = null
+        r.data.onRecordingReady = { n, b -> name = n; bytes = b; true }
+        r.data.visible(PrinterCards.RECORDINGS, true); runCurrent()
+        r.data.saveRecording("timelapse/cube.mp4"); runCurrent()
+        assertEquals("cube.mp4", name)
+        assertEquals(4, bytes?.size)
+        assertEquals(listOf("timelapse/cube.mp4"), r.routes.recordingVideoPaths)
+        assertEquals("cube.mp4", r.data.ui.value.recordings.saved)
+        assertNull(r.data.ui.value.recordings.downloading)
+        r.data.detached()
+    }
+
+    @Test fun `a frame set or an unknown path or a phone with nowhere to save downloads nothing`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.recordingsAnswer = FeedResult.Ok(com.edith.app.printer.feed.RecordingList(recordings = listOf(timelapse, frameSet)))
+        r.data.visible(PrinterCards.RECORDINGS, true); runCurrent()
+        r.data.onRecordingReady = { _, _ -> true }
+        r.data.saveRecording("camera/jpeg/vase"); r.data.saveRecording("not/in/the/list.mp4"); runCurrent()
+        r.data.onRecordingReady = null
+        r.data.saveRecording("timelapse/cube.mp4"); runCurrent()
+        assertTrue(r.routes.recordingVideoPaths.isEmpty())
+        assertNotNull("the owner is told", r.data.ui.value.recordings.message)
+        r.data.detached()
+    }
+
+    @Test fun `a failed download says so and the phone is not asked to save`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.recordingsAnswer = FeedResult.Ok(com.edith.app.printer.feed.RecordingList(recordings = listOf(timelapse)))
+        r.routes.recordingVideoAnswer = { FeedResult.Unreachable }
+        var asked = false
+        r.data.onRecordingReady = { _, _ -> asked = true; true }
+        r.data.visible(PrinterCards.RECORDINGS, true); runCurrent()
+        r.data.saveRecording("timelapse/cube.mp4"); runCurrent()
+        assertFalse(asked)
+        assertNotNull(r.data.ui.value.recordings.message)
+        assertNull(r.data.ui.value.recordings.saved)
+        r.data.clearRecordingMessage()
+        assertNull(r.data.ui.value.recordings.message)
+        r.data.detached()
+    }
+
     @Test fun `saving prices and intervals each send their own key`() = runTest(UnconfinedTestDispatcher()) {
         val r = ready(rig())
         r.routes.setTrackingAnswer = { FeedResult.Ok(upkeep) }

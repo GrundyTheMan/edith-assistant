@@ -136,6 +136,16 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
     override suspend fun calibration(force: Boolean): FeedResult<CalibrationAnswer> =
         api.getJson(printer("calibration"), if (force) mapOf("force" to "1") else emptyMap(), CalibrationAnswer.serializer(), readTimeoutS = 40)
 
+    override suspend fun recordings(): FeedResult<RecordingList> =
+        api.getJson(printer("recordings"), serializer = RecordingList.serializer(), readTimeoutS = 60)
+
+    override suspend fun recordingInfo(path: String): FeedResult<RecordingInfo> =
+        api.getJson(printer("recordings", "info"), mapOf("path" to path), RecordingInfo.serializer(), readTimeoutS = 60)
+
+    /** Jarvis may have to turn FlashForge's AVI into MP4 first, and the file is large: five minutes. */
+    override suspend fun recordingVideo(path: String): FeedResult<ByteArray> =
+        api.exchange(printer("recordings", "video"), mapOf("path" to path), readTimeoutS = 300, callTimeoutS = 300) { it.body }
+
     override suspend fun tracking(): FeedResult<TrackingAnswer> = api.getJson(printer("tracking"), serializer = TrackingAnswer.serializer())
 
     /** Only the keys that are set go on the wire (Jarvis refuses an empty body and any other key). */

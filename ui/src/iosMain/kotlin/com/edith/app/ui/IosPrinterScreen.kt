@@ -20,6 +20,7 @@ import platform.Foundation.NSFileManager
 import platform.Foundation.NSFileSize
 import platform.Foundation.NSLocale
 import platform.Foundation.NSNumber
+import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.currentLocale
 import platform.UniformTypeIdentifiers.UTTypeData
@@ -38,6 +39,18 @@ fun IosPrinterScreen(vm: PrinterViewModel, onBack: () -> Unit, openPairing: () -
     DisposableEffect(vm) {
         vm.attach()
         onDispose { vm.detach() }
+    }
+    // A downloaded recording: written to a temporary file and offered to the Files app's "save" picker under its own name (the exporter copies it, so the temporary one is removed after).
+    DisposableEffect(vm) {
+        vm.data.onRecordingReady = { name, bytes ->
+            runCatching {
+                val temp = NSTemporaryDirectory() + "recording.tmp"
+                SystemFileSystem.sink(Path(temp)).buffered().use { it.write(bytes) }
+                com.edith.app.chat.ui.IosFileExporter().save(temp, name)
+                true
+            }.getOrDefault(false)
+        }
+        onDispose { vm.data.onRecordingReady = null }
     }
     val pick = {
         picker.pick { address ->

@@ -98,6 +98,20 @@ data class TrackingUi(
     val saved: Int = 0,
 )
 
+/**
+ * The Recordings card (spec 6.11): Jarvis's list, each one's picture and length (read one by one, a few at a time), and the one video being downloaded.
+ * [saved] is the name of the last video handed to the phone's Save; [message] says in words how a download ended when it did not work.
+ */
+data class RecordingsUi(
+    val list: com.edith.app.printer.feed.RecordingList? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val info: Map<String, com.edith.app.printer.feed.RecordingInfo> = emptyMap(),
+    val downloading: String? = null,
+    val saved: String? = null,
+    val message: String? = null,
+)
+
 data class CardsUi(
     val chart: List<ChartLine> = emptyList(),
     val chartHidden: Set<String> = emptySet(),
@@ -110,6 +124,7 @@ data class CardsUi(
     val calibration: CalibrationUi = CalibrationUi(),
     val checks: ChecksUi = ChecksUi(),
     val tracking: TrackingUi = TrackingUi(),
+    val recordings: RecordingsUi = RecordingsUi(),
 )
 
 /**
@@ -140,6 +155,9 @@ class PrinterCardData(
     private var calibrationLoaded = false
     private var checksLoaded = false
     private var trackingLoaded = false
+    private var recordingsLoaded = false
+    private var recordingsJob: Job? = null
+    private var downloadJob: Job? = null
     private var wasBusy: Boolean? = null
     private var cameraJob: Job? = null
     private var consoleJob: Job? = null
@@ -179,6 +197,10 @@ class PrinterCardData(
         calibrationLoaded = false
         checksLoaded = false
         trackingLoaded = false
+        recordingsLoaded = false
+        recordingsJob?.cancel(); recordingsJob = null
+        downloadJob?.cancel(); downloadJob = null
+        _ui.update { it.copy(recordings = it.recordings.copy(downloading = null)) }
     }
 
     /** The page came back: the cards that are open load again. */
@@ -199,6 +221,7 @@ class PrinterCardData(
         PrinterCards.MACROS -> !macrosLoaded
         PrinterCards.CAMERA -> cameraJob?.isActive != true
         PrinterCards.CALIBRATION -> !calibrationLoaded
+        PrinterCards.RECORDINGS -> !recordingsLoaded
         PrinterCards.STATUS -> !checksLoaded
         else -> false
     }
@@ -206,6 +229,7 @@ class PrinterCardData(
     private fun opened(card: String) {
         when (card) {
             PrinterCards.CALIBRATION -> loadCalibration(force = false)
+            PrinterCards.RECORDINGS -> loadRecordings()
             PrinterCards.STATUS -> loadChecks()
             PrinterCards.TEMPERATURES -> seedChart()
             PrinterCards.HISTORY -> { if (!historyLoaded) loadHistory(start = 0); if (!trackingLoaded) loadTracking() }
@@ -316,6 +340,64 @@ class PrinterCardData(
 
     /** Taps on the legend: hide or show one line. */
     fun toggleSeries(id: String) = _ui.update { it.copy(chartHidden = if (id in it.chartHidden) it.chartHidden - id else it.chartHidden + id) }
+
+    // --- Recordings (spec 6.11) ------------------------------------------------------------------------------------------
+
+    /**
+     * Where a downloaded video goes: the phone's own Save (the system picker on Android, the Files picker on the iPhone). It gets the file name and the
+     * bytes and answers whether it took them. Set by the screen; without it a download is refused in words rather than fetched for nothing.
+     */
+    var onRecordingReady: ((name: String, bytes: ByteArray) -> Boolean)? = null
+
+    /** Lists the recordings, then reads each one's picture and length, one after another (each is a read over SSH on the PC). */
+    fun loadRecordings() {
+        val routes = session.routes() ?: return
+        if (_ui.value.recordings.loading) return
+        _ui.update { it.copy(recordings = it.recordings.copy(loading = true, error = null)) }
+        recordingsJob?.cancel()
+        recordingsJob = scope.launch {
+            when (val r = routes.recordings()) {
+                is FeedResult.Ok -> {
+                    recordingsLoaded = true
+                    _ui.update { it.copy(recordings = it.recordings.copy(list = r.value, loading = false, error = null)) }
+                    for (rec in r.value.recordings.filter { it.frames == null }.take(INFO_AT_ONCE)) {
+                        if (!isActive) break
+                        when (val i = routes.recordingInfo(rec.path)) {
+                            is FeedResult.Ok -> _ui.update { it.copy(recordings = it.recordings.copy(info = it.recordings.info + (rec.path to i.value))) }
+                            else -> Unit   // no picture is not an error worth showing: the row still has its title and size
+                        }
+                    }
+                }
+                else -> _ui.update { it.copy(recordings = it.recordings.copy(loading = false, error = PrinterWords.forFailure(r))) }
+            }
+        }
+    }
+
+    /**
+     * The owner confirmed the download of the recording at [path] (the card showed its size first). One at a time. The bytes go to [onRecordingReady]
+     * under the recording's own name with `.mp4`; nothing is kept here.
+     */
+    fun saveRecording(path: String) {
+        val routes = session.routes() ?: return
+        if (_ui.value.recordings.downloading != null) return
+        val rec = _ui.value.recordings.list?.recordings?.firstOrNull { it.path == path } ?: return
+        if (rec.frames != null) return
+        val sink = onRecordingReady
+        if (sink == null) { _ui.update { it.copy(recordings = it.recordings.copy(message = "This phone can't save videos from here.")) }; return }
+        _ui.update { it.copy(recordings = it.recordings.copy(downloading = path, message = null, saved = null)) }
+        downloadJob = scope.launch {
+            when (val r = routes.recordingVideo(path)) {
+                is FeedResult.Ok -> {
+                    val name = com.edith.app.printer.feed.RecordingWords.fileName(rec)
+                    val taken = sink(name, r.value)
+                    _ui.update { it.copy(recordings = it.recordings.copy(downloading = null, saved = if (taken) name else null, message = if (taken) null else "The video came, but the phone couldn't save it.")) }
+                }
+                else -> _ui.update { it.copy(recordings = it.recordings.copy(downloading = null, message = PrinterWords.forFailure(r))) }
+            }
+        }
+    }
+
+    fun clearRecordingMessage() = _ui.update { it.copy(recordings = it.recordings.copy(message = null, saved = null)) }
 
     // --- History ---------------------------------------------------------------------------------------------------------
 
@@ -569,6 +651,8 @@ class PrinterCardData(
 
     companion object {
         const val PAGE = 50
+        /** How many recordings' pictures are read when the card opens (each is a read over SSH on the PC). */
+        const val INFO_AT_ONCE = 8
         /**
          * The wait between camera pictures (the next one is asked for after the last arrived, so the real rate is a little lower). 700 ms is about
          * 1.4 pictures a second, up from 1 a second. Two limits sit above this: Jarvis keeps a picture for 500 ms (asking more often only gets the

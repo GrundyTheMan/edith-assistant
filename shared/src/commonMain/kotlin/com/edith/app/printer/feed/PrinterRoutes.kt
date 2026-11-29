@@ -29,6 +29,12 @@ interface PrinterRoutes {
     suspend fun tracking(): FeedResult<TrackingAnswer> = FeedResult.Unreachable
     /** Changes prices, upkeep intervals or marks a job done (the phone may; Controls need not be on). Jarvis answers what is now saved. */
     suspend fun setTracking(request: TrackingRequest): FeedResult<TrackingAnswer> = FeedResult.Unreachable
+    /** The recordings (spec 6.11). Not set up on the PC is an answer with an empty list and [RecordingList.sshError]. */
+    suspend fun recordings(): FeedResult<RecordingList> = FeedResult.Unreachable
+    /** One recording's picture and length; [path] must come from the last list. */
+    suspend fun recordingInfo(path: String): FeedResult<RecordingInfo> = FeedResult.Unreachable
+    /** The whole video as MP4 bytes (can be tens of megabytes: only on the owner's tap). */
+    suspend fun recordingVideo(path: String): FeedResult<ByteArray> = FeedResult.Unreachable
     suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer>
     /** Sends a file (stage 3); [onProgress] gets the bytes sent so far. Cancelling the coroutine aborts the request. */
     suspend fun upload(name: String, source: Source, size: Long, onProgress: (Long) -> Unit = {}): FeedResult<String>

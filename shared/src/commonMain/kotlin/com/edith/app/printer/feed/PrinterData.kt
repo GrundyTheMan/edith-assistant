@@ -180,3 +180,20 @@ object ConsoleHistory {
     /** The text at [index], or "" for -1. */
     fun at(history: List<String>, index: Int): String = history.getOrNull(index).orEmpty()
 }
+
+/** What the Recordings card says about a recording and what a saved video is called. */
+object RecordingWords {
+    /** The video's file name on the phone: the recording's own name with `.mp4` (Jarvis turns FlashForge's AVI into MP4), characters a file name can't hold replaced. */
+    fun fileName(r: Recording): String {
+        val raw = r.name.ifBlank { r.title }.substringAfterLast('/')
+        val base = (if ('.' in raw) raw.substringBeforeLast('.') else raw).ifBlank { "recording" }
+        return base.map { if (it in "\\/:*?\"<>|") '_' else it }.joinToString("") + ".mp4"
+    }
+
+    /** The heading of a row: the print's title, else the file name. */
+    fun title(r: Recording): String = r.title.ifBlank { r.name }
+
+    /** What the owner is told before a download: how big it is and that it comes through the PC. */
+    fun downloadWarning(r: Recording): String =
+        "This downloads ${FileList.size(r.size)} from the printer through Jarvis. On mobile data that counts against your plan. Download it?"
+}
