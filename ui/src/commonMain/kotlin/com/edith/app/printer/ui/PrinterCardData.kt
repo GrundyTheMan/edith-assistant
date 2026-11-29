@@ -37,7 +37,14 @@ data class HistoryUi(
     /** More jobs may be asked for (the last page was full). */
     val more: Boolean = false,
     val error: String? = null,
+    /** Job id to the id of the picture Jarvis kept when it ended (plan B4); jobs not in it have none. */
+    val pictures: Map<String, String> = emptyMap(),
+    /** The picture being looked at, if any. */
+    val shown: HistoryPictureUi? = null,
 )
+
+/** One History picture on screen: of [jobId] and its [title], the JPEG once it has come, or why it could not. */
+data class HistoryPictureUi(val jobId: String, val title: String, val bytes: ByteArray? = null, val loading: Boolean = true, val error: String? = null)
 
 data class FilesUi(
     /** Null until the owner presses Load files: nothing is requested before that. */
@@ -206,7 +213,7 @@ class PrinterCardData(
         macrosLoaded = false
         calibrationLoaded = false
         levelJob?.cancel(); levelJob = null
-        _ui.update { it.copy(calibration = it.calibration.copy(checking = false)) }
+        _ui.update { it.copy(calibration = it.calibration.copy(checking = false), history = it.history.copy(shown = null)) }
         checksLoaded = false
         trackingLoaded = false
         recordingsLoaded = false
@@ -450,8 +457,9 @@ class PrinterCardData(
                     historyLoaded = true
                     _ui.update { u ->
                         val jobs = if (start == 0) r.value.jobs else u.history.jobs + r.value.jobs
-                        u.copy(history = HistoryUi(jobs, r.value.totals, loading = false, more = r.value.jobs.size >= PAGE))
+                        u.copy(history = u.history.copy(jobs = jobs, totals = r.value.totals, loading = false, error = null, more = r.value.jobs.size >= PAGE))
                     }
+                    findHistoryPictures(routes)
                 }
                 else -> _ui.update { it.copy(history = it.history.copy(loading = false, error = PrinterWords.forFailure(r))) }
             }
@@ -460,6 +468,35 @@ class PrinterCardData(
 
     /** "More": the next 50 jobs. */
     fun moreHistory() = loadHistory(_ui.value.history.jobs.size)
+
+    /** Reads Jarvis's recent events (read only, from the start: this is not the alerts' own place) and matches each ended print to the picture kept at its end. A failure only means no pictures. */
+    private suspend fun findHistoryPictures(routes: com.edith.app.printer.feed.PrinterRoutes) {
+        val events = (routes.events(null, 0) as? FeedResult.Ok)?.value?.events ?: return
+        _ui.update { u -> u.copy(history = u.history.copy(pictures = com.edith.app.printer.feed.HistoryPictures.match(u.history.jobs, events))) }
+    }
+
+    /** Show the picture kept for a job: fetched when asked, never kept after it is closed. */
+    fun showHistoryPicture(jobId: String) {
+        val routes = session.routes() ?: return
+        val h = _ui.value.history
+        val id = h.pictures[jobId] ?: return
+        val job = h.jobs.firstOrNull { it.id == jobId } ?: return
+        _ui.update { it.copy(history = it.history.copy(shown = HistoryPictureUi(jobId, job.title.ifBlank { job.filename }))) }
+        scope.launch {
+            val r = routes.picture(id)
+            _ui.update { u ->
+                if (u.history.shown?.jobId != jobId) u
+                else u.copy(history = u.history.copy(shown = when (r) {
+                    is FeedResult.Ok -> HistoryPictureUi(jobId, u.history.shown.title, bytes = r.value, loading = false)
+                    is FeedResult.Err -> HistoryPictureUi(jobId, u.history.shown.title, loading = false, error = if (r.status == 404) "Jarvis no longer keeps this picture." else PrinterWords.forFailure(r))
+                    is FeedResult.Unreachable -> HistoryPictureUi(jobId, u.history.shown.title, loading = false, error = PrinterWords.forFailure(r))
+                    else -> HistoryPictureUi(jobId, u.history.shown.title, loading = false, error = PrinterWords.forFailure(r))
+                }))
+            }
+        }
+    }
+
+    fun closeHistoryPicture() = _ui.update { it.copy(history = it.history.copy(shown = null)) }
 
     // --- Macros ---------------------------------------------------------------------------------------------------------
 

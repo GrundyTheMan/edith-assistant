@@ -135,6 +135,9 @@ data class PrinterActions(
     val cardVisible: (String, Boolean) -> Unit = { _, _ -> },
     val toggleSeries: (String) -> Unit = {},
     val moreHistory: () -> Unit = {},
+    /** Show, and close, the picture Jarvis kept when a print ended (plan B4). */
+    val showHistoryPicture: (String) -> Unit = {},
+    val closeHistoryPicture: () -> Unit = {},
     /** Read the Calibration card (true: also while a print runs, the "Read anyway" button). */
     val loadCalibration: (Boolean) -> Unit = {},
     /** The Maintenance card: Done on a job, saving the prices, saving the hours between jobs, and clearing a refusal. */
