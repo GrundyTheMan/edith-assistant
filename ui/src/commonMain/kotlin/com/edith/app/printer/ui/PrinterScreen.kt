@@ -194,7 +194,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.FILES -> FilesCard(state, data.files, ui.now, ui.zone, a.loadFiles, a.setFileQuery, a.setPrintedOnly, a.openFile, a.closeFile, ctx, a.pickUpload, a.sendUpload, a.cancelUpload, a.clearUpload)
                     PrinterCards.OBJECTS -> ObjectsCard(state, ctx)
                     PrinterCards.QUEUE -> QueueCard(state, ui.now, ui.zone, ctx, data.tracking.answer?.tracking?.queueReminderAt)
-                    PrinterCards.HISTORY -> HistoryCard(data.history, ui.now, ui.zone, a.moreHistory, data.tracking.answer)
+                    PrinterCards.HISTORY -> HistoryCard(data.history, ui.now, ui.zone, a.moreHistory, data.tracking.answer, a.showHistoryPicture, a.closeHistoryPicture)
                     PrinterCards.MAINTENANCE -> MaintenanceCard(data.tracking, ctx.mayControl, a.markMaintenanceDone, a.saveCosts, a.saveIntervals, a.clearTrackingError)
                     PrinterCards.CONSOLE -> ConsoleCard(data.console, a.setHideValues, a.clearConsole, ctx, a.rememberConsoleLine)
                     PrinterCards.MACROS -> MacrosCard(data.macros, ctx, a.setMacroQuery, a.setHiddenMacros)
@@ -261,7 +261,7 @@ private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id
 fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pickUpload: () -> Unit = {}) = PrinterActions(
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
     back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
-    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, loadCalibration = data::loadCalibration, markMaintenanceDone = data::markMaintenanceDone, saveCosts = data::saveCosts, saveIntervals = data::saveIntervals, clearTrackingError = data::clearTrackingError, setHideValues = data::setHideValues,
+    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, showHistoryPicture = data::showHistoryPicture, closeHistoryPicture = data::closeHistoryPicture,loadCalibration = data::loadCalibration, markMaintenanceDone = data::markMaintenanceDone, saveCosts = data::saveCosts, saveIntervals = data::saveIntervals, clearTrackingError = data::clearTrackingError, setHideValues = data::setHideValues,
     loadRecordings = data::loadRecordings, saveRecording = data::saveRecording, clearRecordingMessage = data::clearRecordingMessage,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,

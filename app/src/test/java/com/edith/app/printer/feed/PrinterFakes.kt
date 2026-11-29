@@ -55,7 +55,13 @@ internal class FakePrinterRoutes : PrinterRoutes {
         commandCalls += CommandCall(command, via, confirmed, dryRun, requestId)
         return commandAnswers.removeFirstOrNull() ?: CommandAnswer.Sent(command.toString(), Risks.NONE)
     }
-    override suspend fun events(after: Long?, waitS: Int) = error("not used")
+    /** What `events` answers (the History pictures read it), and what it was asked as (after, waitS). */
+    var eventsAnswer: (Long?, Int) -> FeedResult<EventsAnswer> = { _, _ -> FeedResult.Ok(EventsAnswer()) }
+    val eventsAsked = mutableListOf<Pair<Long?, Int>>()
+    override suspend fun events(after: Long?, waitS: Int): FeedResult<EventsAnswer> { eventsAsked += after to waitS; return eventsAnswer(after, waitS) }
+    var pictureAnswer: (String) -> FeedResult<ByteArray> = { FeedResult.Ok(byteArrayOf(7, 7)) }
+    val pictureIds = mutableListOf<String>()
+    override suspend fun picture(id: String): FeedResult<ByteArray> { pictureIds += id; return pictureAnswer(id) }
     /** What `calibration` and `checks` answer, and how they were asked (force or not). */
     var calibrationAnswer: (Boolean) -> FeedResult<CalibrationAnswer> = { FeedResult.Ok(CalibrationAnswer()) }
     val calibrationForce = mutableListOf<Boolean>()

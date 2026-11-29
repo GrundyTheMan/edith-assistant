@@ -249,8 +249,12 @@ private fun FileDetailSheet(files: FilesUi, title: String, onClose: () -> Unit, 
 
 /** History: the totals and the last 50 jobs, with More for older ones. Read only. */
 @Composable
-internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore: () -> Unit, tracking: com.edith.app.printer.feed.TrackingAnswer? = null) {
+internal fun HistoryCard(
+    history: HistoryUi, nowMs: Long, zone: TimeZone, onMore: () -> Unit, tracking: com.edith.app.printer.feed.TrackingAnswer? = null,
+    onPicture: (String) -> Unit = {}, onClosePicture: () -> Unit = {},
+) {
     val currency = tracking?.tracking?.costs?.currency
+    history.shown?.let { HistoryPictureDialog(it, onClosePicture) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("history-card")) {
         // How the listed prints ended, counted by Jarvis (spec 16.3): the share that completed, by month, and the latest that did not.
         tracking?.insights?.takeIf { it.finished > 0 }?.let { i ->
@@ -272,13 +276,17 @@ internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore
             HorizontalDivider(Modifier.padding(vertical = 4.dp))
         }
         history.jobs.forEach { j ->
-            Column {
-                Text(j.title.ifBlank { j.filename }, style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    "${j.status.replace('_', ' ')} · ${PrinterFormat.age(j.start, nowMs, zone)} · ${PrinterFormat.duration(j.printDuration)} · ${PrinterFormat.filament(j.filamentUsed)}" +
-                        (j.cost?.let { " · ${com.edith.app.printer.feed.TrackingInput.money(it, currency)}" } ?: ""),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("history-row")) {
+                Column(Modifier.weight(1f)) {
+                    Text(j.title.ifBlank { j.filename }, style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "${j.status.replace('_', ' ')} · ${PrinterFormat.age(j.start, nowMs, zone)} · ${PrinterFormat.duration(j.printDuration)} · ${PrinterFormat.filament(j.filamentUsed)}" +
+                            (j.cost?.let { " · ${com.edith.app.printer.feed.TrackingInput.money(it, currency)}" } ?: ""),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                // The picture Jarvis kept when this print ended: only the newest prints still have one (Jarvis keeps the last 50).
+                if (j.id in history.pictures) TextButton(onClick = { onPicture(j.id) }, modifier = Modifier.testTag("history-picture")) { Text("Picture") }
             }
         }
         if (history.loading) CircularProgressIndicator()
@@ -286,6 +294,26 @@ internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore
         if (history.more && !history.loading) OutlinedButton(onClick = onMore) { Text("More") }
         if (history.jobs.isEmpty() && !history.loading && history.error == null) Text("No jobs yet.", style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/** The picture Jarvis kept at the end of a print, while it is fetched and when it is not there any more. */
+@Composable
+private fun HistoryPictureDialog(p: com.edith.app.printer.ui.HistoryPictureUi, onClose: () -> Unit) {
+    val picture = rememberDecoded(p.bytes) { p.bytes }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(p.title) },
+        text = {
+            Box(Modifier.fillMaxWidth().testTag("history-picture-dialog"), contentAlignment = Alignment.Center) {
+                when {
+                    p.error != null -> Text(p.error, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("history-picture-error"))
+                    picture != null -> Image(picture, contentDescription = "The last picture of ${p.title}", contentScale = ContentScale.Fit, modifier = Modifier.fillMaxWidth().testTag("history-picture-image"))
+                    else -> CircularProgressIndicator()
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text("Close") } },
+    )
 }
 
 /** Console: what the printer said, newest at the bottom; its "// value:" chatter hidden unless switched off. Reading only in stage 1. */
