@@ -43,6 +43,17 @@ object PrinterInput {
         return PrinterCommand.Limits(velocity = v, accel = a, scv = s, cruiseRatio = c)
     }
 
+    /**
+     * The extruder's pressure advance (0 to 1 s) and smooth time (0 to 0.2 s), Klipper's own limits (Jarvis checks them again): only the boxes that hold a number are sent;
+     * a box left empty is left alone; nothing typed, or a number out of range, is null.
+     */
+    fun pressureAdvance(advance: String, smoothTime: String): PrinterCommand.PressureAdvance? {
+        val a = advance.trim().takeIf { it.isNotEmpty() }?.let { between(it, 0.0, 1.0) ?: return null }
+        val s = smoothTime.trim().takeIf { it.isNotEmpty() }?.let { between(it, 0.0, 0.2) ?: return null }
+        if (a == null && s == null) return null
+        return PrinterCommand.PressureAdvance(advance = a, smoothTime = s)
+    }
+
     /** Firmware retraction: the same rule (empty boxes are left alone; negative is wrong; at least one number). */
     fun retraction(length: String, speed: String, extraLength: String, unretractSpeed: String): PrinterCommand.Retraction? {
         fun pick(t: String, allowZero: Boolean): Double? = t.trim().takeIf { it.isNotEmpty() }?.let { number(it)?.takeIf { n -> if (allowZero) n >= 0 else n > 0 } ?: return@let Double.NaN }

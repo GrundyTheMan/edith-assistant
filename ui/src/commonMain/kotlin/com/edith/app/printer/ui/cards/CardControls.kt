@@ -266,6 +266,17 @@ internal fun LimitControls(state: PrinterState, ctx: ControlsCtx) {
             CmdButton("Apply retraction", PrinterInput.retraction(rLength, rSpeed, rExtra, rUnretract), ctx)
             Refusal(ctx, "retraction")
         }
+        state.extruder.pressureAdvance?.let { current ->
+            var pa by remember { mutableStateOf("") }; var smooth by remember { mutableStateOf("") }
+            Text("Pressure advance ${current} s" + (state.extruder.smoothTime?.let { ", smooth time $it s" } ?: ""), style = MaterialTheme.typography.labelLarge)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NumberBox("Advance s (0 to 1)", pa, { pa = it }, Modifier.fillMaxWidth(0.48f).testTag("pa-advance"))
+                NumberBox("Smooth time s (0 to 0.2)", smooth, { smooth = it }, Modifier.fillMaxWidth(0.48f).testTag("pa-smooth"))
+            }
+            CmdButton("Apply pressure advance", PrinterInput.pressureAdvance(pa, smooth), ctx)
+            Refusal(ctx, "pressureAdvance")
+            Text("Holds until the printer restarts; it is not saved.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
         WhyOff(ctx)
     }
 }

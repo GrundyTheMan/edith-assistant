@@ -3,6 +3,7 @@ package com.edith.app.printer.ui
 import com.edith.app.jarvis.FeedResult
 import com.edith.app.printer.PrinterCards
 import com.edith.app.printer.PrinterPrefs
+import com.edith.app.printer.feed.PrinterCameras
 import com.edith.app.printer.feed.ChartBuffer
 import com.edith.app.printer.feed.ChartLine
 import com.edith.app.printer.feed.ConsoleLine
@@ -143,6 +144,7 @@ class PrinterCardData(
             setUpload(UploadUi())
         }
         cameraJob?.cancel(); cameraJob = null
+        picked = null
         chartSeeded = false
         historyLoaded = false
         consoleLoaded = false
@@ -418,8 +420,12 @@ class PrinterCardData(
 
     // --- Camera ----------------------------------------------------------------------------------------------------------
 
+    /** The camera the owner picked on this visit (the page leaving forgets it): it wins over the saved one, and the printer's screen can only be picked this way, never saved. */
+    private var picked: String? = null
+
     fun chooseCamera(id: String) {
-        scope.launch { prefs.setCamera(id) }
+        picked = id
+        if (id != PrinterCameras.SCREEN) scope.launch { prefs.setCamera(id) }
         camera = CameraUi(cameraId = id)
         _ui.update { it.copy(camera = camera) }
         if (PrinterCards.CAMERA in open) { stopCamera(); startCamera() }
@@ -439,7 +445,7 @@ class PrinterCardData(
                 val live = session.state.value as? PrinterScreenState.Live
                 val routes = session.routes()
                 val cameras = live?.data?.state?.cameras.orEmpty()
-                val chosen = camera.cameraId?.takeIf { id -> cameras.any { it.id == id } } ?: prefs.cameraNow()?.takeIf { id -> cameras.any { it.id == id } } ?: cameras.firstOrNull()?.id
+                val chosen = PrinterCameras.choose(cameras, picked, prefs.cameraNow())?.id
                 if (live != null && routes != null && chosen != null && live.data.state.connection == Connections.READY) {
                     when (val r = routes.snapshot(chosen)) {
                         is FeedResult.Ok -> { failures = 0; camera = CameraUi(chosen, r.value, camera.number + 1, offline = false); _ui.update { it.copy(camera = camera) } }

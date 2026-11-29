@@ -109,3 +109,13 @@ A1, A2, A3 (small, visible, no dependencies) -> B0 (the spec, so Jarvis can star
 - **None of the existing printer page has been tried on a phone against the real printer.** Parity on paper is not parity in use; Phase C is where that is found out, and some packages will need changes after it.
 - **Jarvis's new features have not been tried on the real printer either** (its own notes say so for the bed helper, the driver limits and the print watch). Edith inherits those uncertainties.
 - The Jarvis checkout on this PC has uncommitted work from another session (`src/main/feed/`); nothing here touches it. Jarvis-side packages go to the Jarvis session as separate briefs.
+
+## 7. Progress
+
+| Package | State |
+|---|---|
+| Plan, decisions, spec part 16 (B0) | written (PR 98 merged; PR 99 open) |
+| A1 Camera default | built; unit tests; not tried on a phone |
+| A2 Pressure advance, "(adjusted)" time left | built; unit tests; not tried on a phone or the real printer |
+| A3 Arrange the Printer page's cards | built; unit tests; not tried on a phone |
+| A4 to A6, B1 to B7, C | not started |

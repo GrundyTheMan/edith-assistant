@@ -47,6 +47,8 @@ object Risks {
     val totalDuration: Double = 0.0,
     val timeLeft: Double? = null,
     val timeLeftFrom: String? = null,
+    /** Set (to the multiplier) when Jarvis corrected the estimate by what past prints taught it. */
+    val timeLeftScale: Double? = null,
     val filamentUsed: Double = 0.0,
     val layer: Layer? = null,
     val message: String? = null,
@@ -119,6 +121,7 @@ object Risks {
 @Serializable data class ExtruderInfo(
     val canExtrude: Boolean = false,
     val pressureAdvance: Double? = null,
+    val smoothTime: Double? = null,
     val minExtrudeTemp: Double = 0.0,
     val nozzleDiameter: Double? = null,
 )
@@ -207,7 +210,8 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 
 @Serializable data class ControlsAnswer(val arm: ArmState = ArmState())
 
-@Serializable data class Preset(val name: String = "", val extruder: Int = 0, val bed: Int = 0)
+/** A temperature preset; [pressureAdvance] and [smoothTime] are a material's habit that Jarvis keeps when a phone saves the list (the phone does not edit them yet). */
+@Serializable data class Preset(val name: String = "", val extruder: Int = 0, val bed: Int = 0, val pressureAdvance: Double? = null, val smoothTime: Double? = null)
 
 @Serializable data class CameraRef(val id: String = "", val name: String = "")
 

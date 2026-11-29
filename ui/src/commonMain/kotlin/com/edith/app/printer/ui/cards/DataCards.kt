@@ -75,7 +75,8 @@ private fun rememberDecoded(key: Any?, bytes: () -> ByteArray?): ImageBitmap? {
 @Composable
 internal fun CameraCard(state: PrinterState, camera: CameraUi, onChoose: (String) -> Unit, ctx: ControlsCtx? = null) {
     val cameras = state.cameras
-    val chosen: PrinterCamera? = cameras.firstOrNull { it.id == camera.cameraId } ?: cameras.firstOrNull()
+    // The loop sets camera.cameraId from the same rule (the webcam, the screen only when picked); until its first picture the rule alone decides.
+    val chosen: PrinterCamera? = cameras.firstOrNull { it.id == camera.cameraId } ?: com.edith.app.printer.feed.PrinterCameras.choose(cameras)
     val picture = rememberDecoded(camera.number) { camera.frame }
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("camera-card")) {
         if (cameras.size > 1) {
