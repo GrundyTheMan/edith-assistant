@@ -89,6 +89,11 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
     override suspend fun snapshot(cameraId: String): FeedResult<ByteArray> =
         map(api.getBytes(printer("camera", cameraId, "snapshot"))) { it.body }
 
+    override suspend fun cameraStream(cameraId: String, onFrame: suspend (ByteArray) -> Unit): FeedResult<Unit> =
+        api.stream(printer("camera", cameraId, "stream")) { channel ->
+            try { MjpegReader.read(channel, onFrame) } catch (e: MjpegReader.Broken) { Unit }   // a stream that cannot be read ends like one that closed: the caller reopens or falls back
+        }
+
     override suspend fun controls(on: Boolean): FeedResult<ArmState> =
         map(api.postJson(printer("controls"), feedJson.encodeToString(ControlsRequest.serializer(), ControlsRequest(on)), ControlsAnswer.serializer())) { it.arm }
 

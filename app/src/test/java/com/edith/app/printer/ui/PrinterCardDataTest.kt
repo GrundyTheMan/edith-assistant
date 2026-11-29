@@ -374,6 +374,33 @@ class PrinterCardDataTest {
         assertFalse(r.data.ui.value.tracking.saving)
     }
 
+    // --- The live stream (spec 6.9) -----------------------------------------------------------------------------------
+
+    @Test fun `the live stream feeds the camera and the snapshots wait while it runs`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.streamFrames = listOf(byteArrayOf(1), byteArrayOf(2), byteArrayOf(3))
+        r.routes.streamEnd = FeedResult.Ok(Unit)
+        r.data.visible(PrinterCards.CAMERA, true); runCurrent()
+        assertEquals(listOf<Byte>(3), r.data.ui.value.camera.frame?.toList())
+        assertEquals(3, r.data.ui.value.camera.number)
+        assertTrue("no snapshot was asked for while the stream gave pictures", r.routes.snapshotIds.isEmpty())
+        r.data.visible(PrinterCards.CAMERA, false); runCurrent()
+    }
+
+    @Test fun `a refused stream falls back to pictures and tries the stream again after a while`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        // The default fake answers the stream with 429 TOO_MANY, as Jarvis does when two views are already open.
+        r.data.visible(PrinterCards.CAMERA, true); runCurrent()
+        assertEquals(1, r.routes.streamIds.size)
+        assertEquals("one picture came the old way at once", 1, r.routes.snapshotIds.size)
+        advanceTimeBy(PrinterCardData.FRAME_MS * 10); runCurrent()
+        assertEquals("the stream is not asked for on every loop", 1, r.routes.streamIds.size)
+        assertTrue(r.routes.snapshotIds.size > 5)
+        advanceTimeBy(PrinterCardData.FRAME_MS * (PrinterCardData.STREAM_RETRY_LOOPS + 2)); runCurrent()
+        assertTrue("then it is tried again", r.routes.streamIds.size >= 2)
+        r.data.visible(PrinterCards.CAMERA, false); runCurrent()
+    }
+
     // --- Recordings (spec 6.11) ---------------------------------------------------------------------------------------
 
     private val timelapse = com.edith.app.printer.feed.Recording("timelapse/cube.mp4", "cube.mp4", "Cube", size = 48_000_000, time = 1_000)

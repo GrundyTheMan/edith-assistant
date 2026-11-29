@@ -8,6 +8,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -89,7 +94,18 @@ internal fun CameraCard(state: PrinterState, camera: CameraUi, onChoose: (String
             else -> {
                 val turned = chosen.rotation == 90 || chosen.rotation == 270
                 val aspect = (if (turned) 1.0 / chosen.aspect else chosen.aspect).toFloat().coerceIn(0.3f, 3f)
-                Box(Modifier.fillMaxWidth().aspectRatio(aspect), contentAlignment = Alignment.Center) {
+                // The printer's own screen can be tapped (spec 14.8): only while Controls are on, never while another command is in flight, and only on the picture itself (not the bars).
+                val tappable = chosen.id == com.edith.app.printer.feed.PrinterCameras.SCREEN && ctx != null && ctx.mayControl && chosen.rotation == 0 && !chosen.flipH && !chosen.flipV
+                val tapOff = ctx == null || disabledReason(ctx.ui, ctx.controls) != null || ctx.controls.busy
+                var mark by remember { mutableStateOf<androidx.compose.ui.geometry.Offset?>(null) }
+                LaunchedEffect(mark) { if (mark != null) { kotlinx.coroutines.delay(com.edith.app.printer.feed.ScreenTap.MARK_MS); mark = null } }
+                val tapper = if (tappable) Modifier.testTag("screen-tap-area").pointerInput(tapOff) {
+                    detectTapGestures { at ->
+                        val p = if (tapOff) null else com.edith.app.printer.feed.ScreenTap.point(at.x, at.y, size.width.toFloat(), size.height.toFloat())
+                        if (p != null) { ctx?.send(p); mark = at }
+                    }
+                } else Modifier
+                Box(Modifier.fillMaxWidth().aspectRatio(aspect).then(tapper), contentAlignment = Alignment.Center) {
                     if (picture != null) {
                         Image(
                             picture, contentDescription = chosen.name, contentScale = ContentScale.Fit,
@@ -100,6 +116,7 @@ internal fun CameraCard(state: PrinterState, camera: CameraUi, onChoose: (String
                             },
                         )
                     }
+                    mark?.let { m -> Box(Modifier.align(Alignment.TopStart).offset { androidx.compose.ui.unit.IntOffset((m.x - 18.dp.toPx()).toInt(), (m.y - 18.dp.toPx()).toInt()) }.size(36.dp).border(3.dp, MaterialTheme.colorScheme.primary, androidx.compose.foundation.shape.CircleShape).testTag("screen-tap-mark")) }
                     when {
                         camera.offline -> Surface(color = MaterialTheme.colorScheme.errorContainer, shape = MaterialTheme.shapes.small) {
                             Text("Camera offline", Modifier.padding(horizontal = 12.dp, vertical = 6.dp).testTag("camera-offline"), color = MaterialTheme.colorScheme.onErrorContainer)
@@ -107,6 +124,10 @@ internal fun CameraCard(state: PrinterState, camera: CameraUi, onChoose: (String
                         picture == null -> Text("Connecting…", Modifier.testTag("camera-connecting"))
                     }
                 }
+                if (tappable) Text(
+                    if (tapOff) "The printer's own screen. Turn on Controls to tap it." else "The printer's own screen. Tap it to press its buttons: they act on the printer.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("screen-tap-note"),
+                )
                 if (camera.offline && ctx?.mayControl == true) CameraControls(ctx)
             }
         }

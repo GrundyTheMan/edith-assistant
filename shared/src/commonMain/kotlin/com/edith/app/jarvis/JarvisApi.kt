@@ -14,6 +14,8 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.post
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsBytes
@@ -290,6 +292,32 @@ class JarvisApi(
         return FeedResult.Err(status, e?.code?.ifBlank { null }, e?.message.orEmpty(), text)
     }
 
+    /**
+     * Opens a long answer (the camera stream) and hands its body to [read] while it arrives; the call ends when [read] returns, the stream ends or the
+     * coroutine is cancelled (which closes the connection). Ten minutes at most, then Jarvis closes it. Errors are as for [exchange].
+     */
+    suspend fun stream(segments: List<String>, query: Map<String, String> = emptyMap(), read: suspend (io.ktor.utils.io.ByteReadChannel) -> Unit): FeedResult<Unit> {
+        val l = link() ?: return FeedResult.Unauthorized
+        val url = feedUrl(l.base, segments, query) ?: return FeedResult.Err(0, "BAD_ADDRESS", "The saved address is damaged: pair again.", "")
+        // The wait for the first picture is up to about 10 s, and a quiet camera may be slow between pictures; the whole call is allowed a little over Jarvis's ten minutes.
+        val pin = PinCheck(l.fingerprint.lowercase()).let { Pinned(http.client(it, STREAM_READ_S, STREAM_CALL_S), it) }
+        val result: FeedResult<Unit> = withContext(dispatchers.io) {
+            try {
+                pin.client.prepareGet(url) { header(HttpHeaders.Authorization, "Bearer ${l.token}") }.execute { r ->
+                    if (r.status.isSuccess()) { read(r.bodyAsChannel()); FeedResult.Ok(Unit) } else { val text = r.bodyAsText(); errorOf(r.status.value, text) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IOException) {
+                val pinFailed = pin.check.takeRefusal() || e.isCertificateFailure()
+                Log.w(LogTag.Accounts, "Jarvis feed: ${if (pinFailed) "certificate doesn't match" else "stream ended"} (${e::class.simpleName})")
+                if (pinFailed) FeedResult.Err(0, "CERTIFICATE_CHANGED", MOVED, "") else FeedResult.Unreachable
+            }
+        }
+        if (result is FeedResult.Unauthorized) onUnauthorized()
+        return result
+    }
+
     /** GET and read the answer as JSON. */
     suspend fun <T> getJson(
         segments: List<String>,
@@ -322,6 +350,8 @@ class JarvisApi(
         const val OUTLOOK_DOWN = "Outlook isn't answering on the PC. Is Outlook open there?"
         const val MOVED = "This isn't the PC Edith paired with (its certificate changed). Pair again."
         /** Jarvis removed this phone (or its token no longer matches): the owner pairs again. */
+        private const val STREAM_READ_S = 30L
+        private const val STREAM_CALL_S = 700L
         val UNAUTHORIZED = AppError.GoogleAuth(SignInWords.NEEDS_SIGN_IN)
 
         /**

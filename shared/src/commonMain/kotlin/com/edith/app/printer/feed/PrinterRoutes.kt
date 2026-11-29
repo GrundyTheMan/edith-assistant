@@ -16,6 +16,11 @@ interface PrinterRoutes {
     suspend fun fileDetail(path: String): FeedResult<PrinterFileDetail>
     suspend fun history(start: Int): FeedResult<HistoryAnswer>
     suspend fun snapshot(cameraId: String): FeedResult<ByteArray>
+    /**
+     * The live view (spec 6.9, 14.8): every picture of the camera's stream goes to [onFrame] as it arrives, until the stream ends (Jarvis closes it after ten
+     * minutes) or the caller is cancelled. Jarvis allows two at once (`429 TOO_MANY` for more); the caller then falls back to [snapshot].
+     */
+    suspend fun cameraStream(cameraId: String, onFrame: suspend (ByteArray) -> Unit): FeedResult<Unit> = FeedResult.Unreachable
     suspend fun controls(on: Boolean): FeedResult<ArmState>
     suspend fun command(command: PrinterCommand, via: String, confirmed: Boolean, dryRun: Boolean, requestId: String?): CommandAnswer
     suspend fun events(after: Long?, waitS: Int): FeedResult<EventsAnswer>
