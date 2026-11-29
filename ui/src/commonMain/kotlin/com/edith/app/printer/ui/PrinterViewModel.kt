@@ -135,6 +135,11 @@ data class PrinterActions(
     val moreHistory: () -> Unit = {},
     /** Read the Calibration card (true: also while a print runs, the "Read anyway" button). */
     val loadCalibration: (Boolean) -> Unit = {},
+    /** The Maintenance card: Done on a job, saving the prices, saving the hours between jobs, and clearing a refusal. */
+    val markMaintenanceDone: (String) -> Unit = {},
+    val saveCosts: (com.edith.app.printer.feed.PrinterCosts) -> Unit = {},
+    val saveIntervals: (Map<String, Double>) -> Unit = {},
+    val clearTrackingError: () -> Unit = {},
     val setHideValues: (Boolean) -> Unit = {},
     val clearConsole: () -> Unit = {},
     val loadFiles: (Boolean) -> Unit = {},

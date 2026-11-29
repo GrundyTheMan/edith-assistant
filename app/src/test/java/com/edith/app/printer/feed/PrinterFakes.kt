@@ -57,6 +57,12 @@ internal class FakePrinterRoutes : PrinterRoutes {
     override suspend fun calibration(force: Boolean): FeedResult<CalibrationAnswer> { calibrationForce += force; return calibrationAnswer(force) }
     var checksAnswer: FeedResult<ChecksAnswer> = FeedResult.Ok(ChecksAnswer())
     var checksCalls = 0
+    var trackingAnswer: FeedResult<TrackingAnswer> = FeedResult.Ok(TrackingAnswer())
+    var trackingCalls = 0
+    val trackingRequests = mutableListOf<TrackingRequest>()
+    override suspend fun tracking(): FeedResult<TrackingAnswer> { trackingCalls++; return trackingAnswer }
+    var setTrackingAnswer: (TrackingRequest) -> FeedResult<TrackingAnswer> = { FeedResult.Ok(TrackingAnswer()) }
+    override suspend fun setTracking(request: TrackingRequest): FeedResult<TrackingAnswer> { trackingRequests += request; return setTrackingAnswer(request) }
     override suspend fun checks(force: Boolean): FeedResult<ChecksAnswer> { checksCalls++; return checksAnswer }
     var settingsAnswer: FeedResult<SettingsAnswer> = FeedResult.Ok(SettingsAnswer())
     val settingsCalls = mutableListOf<Pair<List<Preset>?, List<String>?>>()

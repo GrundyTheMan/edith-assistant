@@ -25,6 +25,10 @@ interface PrinterRoutes {
     suspend fun calibration(force: Boolean = false): FeedResult<CalibrationAnswer> = FeedResult.Unreachable
     /** Jarvis's notes for the Print and Restart buttons (spec 16.2); empty while a print runs. */
     suspend fun checks(force: Boolean = false): FeedResult<ChecksAnswer> = FeedResult.Unreachable
+    /** Maintenance, prices and how prints ended (spec 16.3). */
+    suspend fun tracking(): FeedResult<TrackingAnswer> = FeedResult.Unreachable
+    /** Changes prices, upkeep intervals or marks a job done (the phone may; Controls need not be on). Jarvis answers what is now saved. */
+    suspend fun setTracking(request: TrackingRequest): FeedResult<TrackingAnswer> = FeedResult.Unreachable
     suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer>
     /** Sends a file (stage 3); [onProgress] gets the bytes sent so far. Cancelling the coroutine aborts the request. */
     suspend fun upload(name: String, source: Source, size: Long, onProgress: (Long) -> Unit = {}): FeedResult<String>

@@ -309,6 +309,56 @@ class PrinterFeedApiTest {
         assertEquals(null, (feed().checks() as FeedResult.Ok).value.restartNote)
     }
 
+    // --- Maintenance, prices, outcomes (spec 16.3) ---------------------------------------------------------------------
+
+    private val trackingBody = """{"tracking":{"costs":{"rollPrice":24.5,"currency":"$"},"maintenance":{"nozzle":{"at":1,"printTime":3600}},"intervals":{"belts":400},"queueReminderAt":99},""" +
+        """"maintenance":[{"id":"nozzle","label":"Nozzle","hint":"Clean it","everyHours":200,"state":"ok","hoursSince":1.5,"hoursLeft":198.5,"doneAt":1},{"id":"bed","label":"Print bed","hint":"Wash it","everyHours":100,"state":"new"}],""" +
+        """"insights":{"finished":9,"rate":0.8889,"months":[{"month":"2026-11","finished":9,"completed":8}],"weekdays":[{"day":"Mon","finished":2,"completed":2}],"lost":[{"id":"7","filename":"a.gcode","title":"","status":"cancelled","start":5,"printDuration":60,"filamentUsed":1000}]},""" +
+        """"totals":{"printSeconds":7200},"tasks":[{"id":"nozzle","label":"Nozzle","hint":"Clean it","everyHours":200}]}"""
+
+    @Test fun `tracking reads Jarvis's own shape`() = runBlocking {
+        server.enqueue(json(trackingBody))
+        val t = (feed().tracking() as FeedResult.Ok).value
+        assertEquals("/v1/printer/tracking", server.takeRequest().url.encodedPath)
+        assertEquals("24.5", t.tracking.costs?.rollPrice.toString())
+        assertEquals("400.0", t.tracking.intervals["belts"].toString())
+        assertEquals("3600.0", t.tracking.maintenance["nozzle"]?.printTime.toString())
+        assertEquals(99L, t.tracking.queueReminderAt)
+        assertEquals(listOf("ok", "new"), t.maintenance.map { it.state })
+        assertEquals("198.5", t.maintenance[0].hoursLeft.toString())
+        assertEquals(null, t.maintenance[1].hoursLeft)
+        assertEquals(8, t.insights.months.single().completed)
+        assertEquals("cancelled", t.insights.lost.single().status)
+        assertEquals("7200.0", t.totals.printSeconds.toString())
+    }
+
+    @Test fun `a change sends only the key it is about`() = runBlocking {
+        server.enqueue(json(trackingBody)); server.enqueue(json(trackingBody)); server.enqueue(json(trackingBody))
+        feed().setTracking(TrackingRequest(markDone = "nozzle"))
+        val done = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals(setOf("markDone"), done.keys)
+        feed().setTracking(TrackingRequest(intervals = mapOf("belts" to 400.0)))
+        assertEquals(setOf("intervals"), Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject.keys)
+        feed().setTracking(TrackingRequest(costs = PrinterCosts(rollPrice = 24.5, currency = "$")))
+        val costs = Json.parseToJsonElement(server.takeRequest().body!!.utf8()).jsonObject
+        assertEquals(setOf("costs"), costs.keys)
+        assertEquals(setOf("rollPrice", "currency"), costs["costs"]!!.jsonObject.keys)
+    }
+
+    @Test fun `Jarvis refusing a value keeps its reason`() = runBlocking {
+        server.enqueue(json("""{"error":{"code":"BAD_REQUEST","message":"The roll price must be above 0 and at most 10000."}}""", 400))
+        val r = feed().setTracking(TrackingRequest(costs = PrinterCosts(rollPrice = 0.0)))
+        assertTrue(r is FeedResult.Err && r.code == "BAD_REQUEST")
+    }
+
+    @Test fun `history rows carry how they ended and what they cost`() = runBlocking {
+        server.enqueue(json("""{"jobs":[{"id":"1","filename":"a.gcode","title":"A","status":"completed","start":1,"printDuration":60,"filamentUsed":1000,"outcome":"completed","cost":1.25},{"id":"2","filename":"b.gcode","status":"cancelled","start":2}],"totals":{"jobs":2}}"""))
+        val jobs = (feed().history(0) as FeedResult.Ok).value.jobs
+        assertEquals("completed", jobs[0].outcome)
+        assertEquals("1.25", jobs[0].cost.toString())
+        assertEquals(null, jobs[1].cost)
+    }
+
     // --- When Jarvis can't be reached or has forgotten the phone -----------------------------------------------------
 
     @Test fun `a removed phone is Unauthorized and the connection is told`() = runBlocking {

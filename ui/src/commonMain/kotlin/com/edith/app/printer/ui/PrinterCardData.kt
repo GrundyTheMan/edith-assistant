@@ -89,6 +89,15 @@ data class CalibrationUi(
 /** Jarvis's notes for the Print and Restart buttons and the Status card (spec 16.2). Empty until read, and while a print runs. */
 data class ChecksUi(val checks: List<com.edith.app.printer.feed.PrinterCheck> = emptyList(), val restartNote: String? = null)
 
+/** Maintenance, prices and how prints ended, as Jarvis keeps them (spec 16.3). [saved] goes up each time a change worked (the editor closes on it); [error] is Jarvis's refusal in its words. */
+data class TrackingUi(
+    val answer: com.edith.app.printer.feed.TrackingAnswer? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val saving: Boolean = false,
+    val saved: Int = 0,
+)
+
 data class CardsUi(
     val chart: List<ChartLine> = emptyList(),
     val chartHidden: Set<String> = emptySet(),
@@ -100,6 +109,7 @@ data class CardsUi(
     val presets: PresetsUi = PresetsUi(),
     val calibration: CalibrationUi = CalibrationUi(),
     val checks: ChecksUi = ChecksUi(),
+    val tracking: TrackingUi = TrackingUi(),
 )
 
 /**
@@ -129,6 +139,7 @@ class PrinterCardData(
     private var macrosLoaded = false
     private var calibrationLoaded = false
     private var checksLoaded = false
+    private var trackingLoaded = false
     private var wasBusy: Boolean? = null
     private var cameraJob: Job? = null
     private var consoleJob: Job? = null
@@ -167,6 +178,7 @@ class PrinterCardData(
         macrosLoaded = false
         calibrationLoaded = false
         checksLoaded = false
+        trackingLoaded = false
     }
 
     /** The page came back: the cards that are open load again. */
@@ -181,7 +193,8 @@ class PrinterCardData(
 
     private fun cardNeedsLoad(card: String) = when (card) {
         PrinterCards.TEMPERATURES -> !chartSeeded
-        PrinterCards.HISTORY -> !historyLoaded
+        PrinterCards.HISTORY -> !historyLoaded || !trackingLoaded
+        PrinterCards.MAINTENANCE -> !trackingLoaded
         PrinterCards.CONSOLE -> !consoleLoaded
         PrinterCards.MACROS -> !macrosLoaded
         PrinterCards.CAMERA -> cameraJob?.isActive != true
@@ -195,7 +208,8 @@ class PrinterCardData(
             PrinterCards.CALIBRATION -> loadCalibration(force = false)
             PrinterCards.STATUS -> loadChecks()
             PrinterCards.TEMPERATURES -> seedChart()
-            PrinterCards.HISTORY -> loadHistory(start = 0)
+            PrinterCards.HISTORY -> { if (!historyLoaded) loadHistory(start = 0); if (!trackingLoaded) loadTracking() }
+            PrinterCards.MAINTENANCE -> loadTracking()
             PrinterCards.CONSOLE -> loadConsole()
             PrinterCards.MACROS -> loadMacros()
             PrinterCards.CAMERA -> startCamera()
@@ -236,6 +250,43 @@ class PrinterCardData(
                 else -> _ui.update {
                     it.copy(calibration = it.calibration.copy(loading = false, error = PrinterWords.forFailure(r), refused = r is FeedResult.Err && r.code == "REFUSED"))
                 }
+            }
+        }
+    }
+
+    // --- Maintenance, prices and how prints ended (spec 16.3) -------------------------------------------------------------
+
+    fun loadTracking() {
+        val routes = session.routes() ?: return
+        if (_ui.value.tracking.loading) return
+        _ui.update { it.copy(tracking = it.tracking.copy(loading = true, error = null)) }
+        scope.launch {
+            when (val r = routes.tracking()) {
+                is FeedResult.Ok -> { trackingLoaded = true; _ui.update { it.copy(tracking = it.tracking.copy(answer = r.value, loading = false, error = null)) } }
+                else -> _ui.update { it.copy(tracking = it.tracking.copy(loading = false, error = PrinterWords.forFailure(r))) }
+            }
+        }
+    }
+
+    /** The owner pressed Done on an upkeep job: Jarvis stamps it with its own print total and clock. */
+    fun markMaintenanceDone(taskId: String) = changeTracking(com.edith.app.printer.feed.TrackingRequest(markDone = taskId))
+
+    /** Saves the prices (all of them: Jarvis replaces the set). A value Jarvis would drop is refused with its reason, shown in the editor. */
+    fun saveCosts(costs: com.edith.app.printer.feed.PrinterCosts) = changeTracking(com.edith.app.printer.feed.TrackingRequest(costs = costs))
+
+    /** Saves the print hours between two or more jobs ([hours] by job id). */
+    fun saveIntervals(hours: Map<String, Double>) = changeTracking(com.edith.app.printer.feed.TrackingRequest(intervals = hours))
+
+    fun clearTrackingError() = _ui.update { it.copy(tracking = it.tracking.copy(error = null)) }
+
+    private fun changeTracking(request: com.edith.app.printer.feed.TrackingRequest) {
+        val routes = session.routes() ?: return
+        if (_ui.value.tracking.saving) return
+        _ui.update { it.copy(tracking = it.tracking.copy(saving = true, error = null)) }
+        scope.launch {
+            when (val r = routes.setTracking(request)) {
+                is FeedResult.Ok -> { trackingLoaded = true; _ui.update { it.copy(tracking = TrackingUi(answer = r.value, saved = it.tracking.saved + 1)) } }
+                else -> _ui.update { it.copy(tracking = it.tracking.copy(saving = false, error = PrinterWords.forFailure(r))) }
             }
         }
     }

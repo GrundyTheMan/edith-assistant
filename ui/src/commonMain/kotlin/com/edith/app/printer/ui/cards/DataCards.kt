@@ -228,8 +228,21 @@ private fun FileDetailSheet(files: FilesUi, title: String, onClose: () -> Unit, 
 
 /** History: the totals and the last 50 jobs, with More for older ones. Read only. */
 @Composable
-internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore: () -> Unit) {
+internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore: () -> Unit, tracking: com.edith.app.printer.feed.TrackingAnswer? = null) {
+    val currency = tracking?.tracking?.costs?.currency
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("history-card")) {
+        // How the listed prints ended, counted by Jarvis (spec 16.3): the share that completed, by month, and the latest that did not.
+        tracking?.insights?.takeIf { it.finished > 0 }?.let { i ->
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.testTag("history-insights")) {
+                i.rate?.let { Text("${i.finished} prints ended, ${calNumber(it * 100, 0)}% completed", style = MaterialTheme.typography.bodyMedium) }
+                i.months.forEach { m -> Text("${m.month}: ${m.completed} of ${m.finished} completed", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                if (i.lost.isNotEmpty()) {
+                    Text("Latest that did not complete", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(top = 4.dp))
+                    i.lost.forEach { j -> Text("${j.title.ifBlank { j.filename }}: ${j.status.replace('_', ' ')}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                }
+            }
+            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        }
         history.totals?.let { t ->
             LabelValue("Jobs", "${t.jobs}")
             LabelValue("Print time", PrinterFormat.duration(t.printTime))
@@ -241,7 +254,8 @@ internal fun HistoryCard(history: HistoryUi, nowMs: Long, zone: TimeZone, onMore
             Column {
                 Text(j.title.ifBlank { j.filename }, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    "${j.status.replace('_', ' ')} · ${PrinterFormat.age(j.start, nowMs, zone)} · ${PrinterFormat.duration(j.printDuration)} · ${PrinterFormat.filament(j.filamentUsed)}",
+                    "${j.status.replace('_', ' ')} · ${PrinterFormat.age(j.start, nowMs, zone)} · ${PrinterFormat.duration(j.printDuration)} · ${PrinterFormat.filament(j.filamentUsed)}" +
+                        (j.cost?.let { " · ${com.edith.app.printer.feed.TrackingInput.money(it, currency)}" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
