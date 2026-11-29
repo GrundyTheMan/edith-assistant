@@ -207,6 +207,9 @@ class AppContainer(val app: Application) {
                 *homeTools(home).toTypedArray(),
                 // C39: the printer through Jarvis, from anywhere: offered only while Jarvis lets this phone control it (D26)
                 com.edith.app.home.PrinterControlTool(printerFeed) { accounts.jarvisConnection()?.printerInfo?.control == true },
+                // Plan B7: read-only printer history and calibration through Jarvis, offered while Jarvis shares the printer.
+                com.edith.app.home.PrinterHistoryTool(printerFeed, shared = { accounts.jarvisConnection()?.printerInfo != null }),
+                com.edith.app.home.PrinterCalibrationTool(printerFeed) { accounts.jarvisConnection()?.printerInfo != null },
             ),
             integrations = listOf(accounts, home),   // C22: offered while at least one account is connected; C25: one home service
         )

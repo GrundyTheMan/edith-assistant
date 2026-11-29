@@ -137,3 +137,34 @@ internal fun ChecksList(checks: List<PrinterCheck>, extra: String? = null, modif
         extra?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary, modifier = Modifier.testTag("check-restart")) }
     }
 }
+
+/**
+ * The print watch's line on the Status card (plan B5, spec 16.5): whether it is on and what it last saw. Turning it on or off, the model and the interval stay on the PC. Null from a
+ * Jarvis that does not say. [problem] makes the line stand out when the last look found something.
+ */
+internal data class WatchWords(val text: String, val problem: Boolean)
+
+internal fun watchWords(watch: com.edith.app.printer.feed.PrinterWatch?, nowMs: Long, zone: kotlinx.datetime.TimeZone): WatchWords? {
+    watch ?: return null
+    if (!watch.on) return WatchWords("Print watch is off. Switch it on in Jarvis on the PC.", false)
+    val model = watch.model?.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
+    val look = watch.lastLook ?: return WatchWords("Print watch is on$model. It has not looked yet.", false)
+    val ago = com.edith.app.printer.feed.PrinterFormat.age(look.at, nowMs, zone)
+    val saw = when (look.status) {
+        "ok" -> "all looked fine"
+        "problem" -> "saw a problem"
+        else -> "was not sure"
+    }
+    val reason = look.reason.takeIf { it.isNotBlank() }?.let { ": $it" }.orEmpty()
+    return WatchWords("Print watch is on$model. Last look $ago $saw$reason", look.status == "problem")
+}
+
+@Composable
+internal fun WatchLine(watch: com.edith.app.printer.feed.PrinterWatch?, nowMs: Long, zone: kotlinx.datetime.TimeZone) {
+    val w = watchWords(watch, nowMs, zone) ?: return
+    Text(
+        w.text, style = MaterialTheme.typography.bodySmall,
+        color = if (w.problem) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.testTag("watch-line"),
+    )
+}

@@ -148,7 +148,7 @@ internal fun SystemCard(state: PrinterState, ctx: ControlsCtx? = null) {
 
 /** Queue: the printer's list of waiting jobs. */
 @Composable
-internal fun QueueCard(state: PrinterState, nowMs: Long, zone: kotlinx.datetime.TimeZone, ctx: ControlsCtx? = null) {
+internal fun QueueCard(state: PrinterState, nowMs: Long, zone: kotlinx.datetime.TimeZone, ctx: ControlsCtx? = null, reminderAt: Long? = null) {
     val q = state.queue ?: return
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("queue-card")) {
         Text(
@@ -158,6 +158,11 @@ internal fun QueueCard(state: PrinterState, nowMs: Long, zone: kotlinx.datetime.
                 else -> "Starting the next job…"
             },
             style = MaterialTheme.typography.bodyMedium,
+        )
+        // The reminder to start the queue is set on the PC (Jarvis spec 16.3); the phone only shows it, and a past one has been given already.
+        if (reminderAt != null && reminderAt > nowMs) Text(
+            "Jarvis will remind you to start the queue on " + com.edith.app.core.time.formatPattern(kotlin.time.Instant.fromEpochMilliseconds(reminderAt), zone, "EEE MMM d, h:mm a", "en-US") + ".",
+            style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("queue-reminder"),
         )
         if (q.jobs.isEmpty()) Text("No jobs are waiting.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         q.jobs.forEach { j -> LabelValue(j.title.ifBlank { j.filename }, PrinterFormat.age(j.added, nowMs, zone)) }

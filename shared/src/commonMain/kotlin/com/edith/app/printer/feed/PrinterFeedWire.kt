@@ -225,6 +225,8 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val cameras: List<CameraRef> = emptyList(),
     val features: List<String> = emptyList(),
     val schema: Int = 1,
+    /** The print watch, read-only (spec 16.5); null from a Jarvis before it. Turning it on or off stays on the PC. */
+    val watch: PrinterWatch? = null,
 )
 
 @Serializable data class PrinterFile(
@@ -483,3 +485,10 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val intervals: Map<String, Double>? = null,
     val markDone: String? = null,
 )
+
+// --- The print watch, read-only (spec 16.5; Jarvis's `WirePrinterWatch`) ----------------------------------------------------------
+
+/** What the watch last saw: [status] is `ok`, `problem` or `unsure`; [reason] is the model's words. */
+@Serializable data class WatchLook(val at: Long = 0, val status: String = "", val reason: String = "")
+
+@Serializable data class PrinterWatch(val on: Boolean = false, val model: String? = null, val lastLook: WatchLook? = null)

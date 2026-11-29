@@ -42,7 +42,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import com.edith.app.alexa.AlexaApi
 import com.edith.app.alexa.AlexaService
+import com.edith.app.home.PrinterCalibrationTool
 import com.edith.app.home.PrinterControlTool
+import com.edith.app.home.PrinterHistoryTool
 import com.edith.app.printer.DataStorePrinterPrefs
 import com.edith.app.printer.feed.PrinterFeed
 import com.edith.app.printer.feed.PrinterSession
@@ -173,7 +175,9 @@ fun createIosApp(ringPeers: com.edith.app.ring.RingPeerFactory? = null): IosApp 
             ) + calendarTools(accounts, calendarHandles, SystemClock::zone) + mailTools(accounts, mailHandles) +
                 taskTools(accounts, taskHandles, ranker, SystemClock) { settings.current() } + homeTools(home) +
                 // The printer through Jarvis (C39), offered only while Jarvis lets this phone control it; every command waits for a confirmation card.
-                PrinterControlTool(printerFeed) { accounts.jarvisConnection()?.printerInfo?.control == true },
+                PrinterControlTool(printerFeed) { accounts.jarvisConnection()?.printerInfo?.control == true } +
+                PrinterHistoryTool(printerFeed, shared = { accounts.jarvisConnection()?.printerInfo != null }) +
+                PrinterCalibrationTool(printerFeed) { accounts.jarvisConnection()?.printerInfo != null },
             integrations = listOf(accounts, home),
         )
     }
