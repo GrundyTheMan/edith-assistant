@@ -657,3 +657,68 @@ Method: every channel in `src/shared/channels/printer.ts` was set against this s
    The rule for later Jarvis work: a PR that adds a Printer channel, command kind or state field **classifies it in the same PR** (and, for a phone feature, adds the route and a line for Edith in part 14). This is what keeps "if it can do it in Jarvis, Edith can" true after today.
 
 Effect on the steps (15.4): items 1 and 6 go in **J1**; item 5 in **J2** with the restriction switch; item 2 in **J4**. Edith's side: C39 part 16.
+
+## 16. Parity round 2 (2026-11-28): what Jarvis added on 28 November, for the phone
+
+**Audience: the Jarvis agent.** Edith's plan is `docs/design/printer-parity-plan.md` (Phase B). Everything in this part is **additive**: nothing above changes, no field is renamed, the conventions of parts 1 to 15
+and `jarvis-feed-spec.md` apply unchanged (HTTPS and pinning, bearer token, error shape, ms times, rate limits, the private-address rule). Each route is a thin wrapper over the function the PC page already calls,
+returns **Jarvis's own shapes** (the types named below, in `src/shared/`), and is classified in `printerParity.ts` in the same PR (flip `pc-only` to `{ route }`). Tests run against `e2e/fakeMoonraker.ts`; the real
+printer is never written to (part 0). The owner's decisions of 2026-11-28: **the phone may change prices and maintenance marks**, and **printer events should be Apple pushes while Edith is closed.**
+
+### 16.1 `GET /v1/printer/calibration` (J5a)
+
+Needs `printerControl` off or on (it only reads). Calls `service.calibration()` and answers `{ "calibration": PrinterCalibration }` (`src/shared/printerCalibration.ts`, exactly: `probe`, `manualProbeActive`, `screws`,
+`drivers`, `endstops`, `mcus`, `unsaved`, `settings`). **Read on demand, never streamed:** a stepper driver is read over its wire on each query. Rate limit: at most one real read per 10 s per Jarvis (a second request
+inside that window gets the cached answer with `"cachedAt"`), and **not while a print is running unless `?force=1`** (the page's rule). The printer not answering: `502 PRINTER_UNREACHABLE`. Calibration data missing
+on this printer (no objects): `200` with empty arrays, not an error.
+
+### 16.2 `GET /v1/printer/checks` (J5b)
+
+Answers `{ "checks": PrinterCheck[], "restartNote": string | null }` from `printerChecks(state, calibration)` and `restartNote(state, calibration)` (`src/shared/printerChecks.ts`; `PrinterCheck` is
+`{ level: 'warn' | 'info', text }`). It uses the cached calibration of 16.1 when there is one younger than 10 minutes, else reads it once (same rate limit and print rule). The phone shows these on the Print button's
+confirm sheet, on Status and before Restart / Firmware restart; **Edith does not port the rules**.
+
+### 16.3 `GET` and `POST /v1/printer/tracking` (J5c)
+
+`GET` answers `{ "tracking": PrinterTracking, "maintenance": MaintenanceStatus[], "insights": Insights, "totals": { "printSeconds": number }, "tasks": [ {id,label,hint,everyHours} ] }`: the saved
+`PrinterTracking` (`costs`, `maintenance` marks, `intervals`, `queueReminderAt`), `maintenanceStatus(...)` for each task, `insights(history jobs)` and `MAINTENANCE_TASKS`, all from
+`src/shared/printerTracking.ts`. History rows in the existing `history` route gain `outcome` (`jobOutcome`) and `cost` (`filamentCost` plus `electricityCost`, as the page shows them) **only as new optional fields**.
+
+`POST` body, at least one key: `{ "costs": PrinterCosts }` (replaces the costs), `{ "intervals": { "<task id>": hours } }`, `{ "markDone": "<task id>" }`. **Owner decision: a phone may do this.** Gate: a paired phone
+Jarvis allows to control (`printerControl`); **Controls need not be on**, because nothing here moves or heats the printer (the presets route of 15.5 keeps its own rule), validated with
+`cleanTracking` (unknown tasks and silly numbers dropped; a refusal is `BAD_REQUEST` with the reason). `markDone` uses `markDone(tracking, id, printTimeSeconds, now)` with Jarvis's own totals and clock, never the
+phone's. Logged like a command (`tracking: markDone nozzle`; never prices in the log). Answers the same body as `GET`. **`queueReminderAt` is not settable from the phone** (decided: PC only); it is read-only here.
+
+### 16.4 More event kinds (J5d)
+
+`GET /v1/printer/events` (6.10) today lists `finished`, `failed`, `paused`, `klipper-stopped`, `error`. Add, with the **same event shape** (`seq`, `time`, `kind`, `title`, `text`) and the same dedupe-by-`seq` rule:
+`bed-cool` and `driver` (from `printerExtraAlerts.ts`), `watch-problem` (print watch, 2 problems in a row: the reason is in `text`), `queue-reminder` (from `printerReminder.ts`; `text` is `reminderBody`). Each is
+produced by the watcher that already raises the desktop notification, so the desktop and the phone never disagree. An event that has a kept picture (`finalPicture`, `watch-problem`) carries
+`"picture": "<id>"`; `GET /v1/printer/pictures/{id}` answers the JPEG (`image/jpeg`, `Cache-Control: no-store`; unknown id: `404 NOT_FOUND`). Pictures stay on the PC; keep the last 50.
+Alerts off in the phone's own choices does not stop Jarvis recording events (the phone filters).
+
+### 16.5 Print watch, read-only (J5e)
+
+The printer's shared entry (`GET /v1/shared`, `printer` object) gains `"watch": { "on": boolean, "model": string | null, "lastLook": { "at": ms, "status": "ok" | "problem" | "unsure", "reason": string } | null }`
+(`WatchSettings` and the watch's last reading; no prompt, no model list). Turning it on or off, the model and the interval stay on the PC (`visionModels` and `config` stay `pc-only`).
+
+### 16.6 Apple pushes for printer events (J5f)
+
+Extends `jarvis-push-spec.md` (read it first; same registration, same APNs transport, same 410 handling). **Owner decision: every printer event kind may be pushed while Edith is closed.**
+1. The registration body's `kinds` list (push spec part 3) accepts, besides the camera kinds, `printer:finished`, `printer:failed`, `printer:paused`, `printer:klipper-stopped`, `printer:error`,
+   `printer:bed-cool`, `printer:driver`, `printer:watch-problem`, `printer:queue-reminder`. A kind not in the phone's list is not sent. Unknown kinds are ignored (so an older Jarvis and a newer Edith agree).
+2. When the event of 16.4 is recorded, send **one** push to each registered phone whose list has `printer:<kind>`. `aps.alert` has `title` and `body` from the event's `title` and `text` (the printer's file name is
+   in the title already; it is not a secret to the owner's own phone); `collapse-id` is the event's `seq` so a retry cannot double. The `edith` custom payload is
+   `{ "v": 1, "kind": "printer:<kind>", "at": <event ms>, "key": "printer:<seq>", "seq": <seq>, "picture": "<id>" }` (`picture` only when the event has one).
+3. Tapping the push opens the Printer page on the phone (Edith's side). The push never carries a command, a token or a URL.
+4. Tests: one push per event and per phone, no push for a kind that is off, a 410 removes the token, the payload shape, no double on a retry; the camera pushes unchanged.
+
+### 16.7 Order of work and what Edith needs from each step
+
+J5a (16.1) and J5b (16.2) first (Edith's Calibration card and the checks); J5c (16.3, the Maintenance card and the History insights); J5d and J5f together (16.4 and 16.6, one watcher feeds both); J5e last.
+Each step is its own small PR that **also updates `printerParity.ts` and `docs/plans/printer.md`** and adds a line to `docs/design/jarvis-printer-feed-spec.md` in the Edith repo under "as built" (part 14).
+When a step is done, tell the Edith session the PR number and any shape that differs from this part: Edith's Kotlin copies are made from `src/shared/`, so **say so in the PR if a type changed**.
+
+### 16.8 Questions for the owner (do not guess)
+
+None open: the two decisions are above. If a route's gate is unclear (for example whether `calibration` while printing should be refused outright), the default is the page's behaviour.
