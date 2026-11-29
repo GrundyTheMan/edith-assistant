@@ -65,6 +65,10 @@ interface PrinterPrefs {
     /** The order of the Printer page's cards, as the owner arranged them (A3); the default order until they do. */
     val cardOrder: Flow<List<String>> get() = kotlinx.coroutines.flow.flowOf(PrinterCards.ALL)
     suspend fun setCardOrder(order: List<String>) {}
+
+    /** The bed-leveling checks made from this phone, oldest first, at most 20 (plan B1; the history stays on the phone). */
+    val levelChecks: Flow<List<com.edith.app.printer.feed.LevelCheck>> get() = kotlinx.coroutines.flow.flowOf(emptyList())
+    suspend fun addLevelCheck(check: com.edith.app.printer.feed.LevelCheck) {}
 }
 
 class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : PrinterPrefs {
@@ -79,6 +83,14 @@ class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : Printer
 
     override val cardOrder: Flow<List<String>> = store.data.map { PrinterCards.normalise(it[CARD_ORDER]?.split(",").orEmpty()) }
     override suspend fun setCardOrder(order: List<String>) { store.edit { it[CARD_ORDER] = PrinterCards.normalise(order).joinToString(",") } }
+
+    override val levelChecks: Flow<List<com.edith.app.printer.feed.LevelCheck>> = store.data.map { com.edith.app.printer.feed.BedLeveling.decode(it[LEVEL_CHECKS]) }
+    override suspend fun addLevelCheck(check: com.edith.app.printer.feed.LevelCheck) {
+        store.edit { p ->
+            val now = com.edith.app.printer.feed.BedLeveling.decode(p[LEVEL_CHECKS])
+            p[LEVEL_CHECKS] = com.edith.app.printer.feed.BedLeveling.encode(com.edith.app.printer.feed.BedLeveling.add(now, check))
+        }
+    }
 
     override val camera: Flow<String?> = store.data.map { it[CAMERA] }
     override suspend fun setCamera(id: String) { store.edit { it[CAMERA] = id } }
@@ -99,7 +111,8 @@ class DataStorePrinterPrefs(private val store: DataStore<Preferences>) : Printer
         val HISTORY = androidx.datastore.preferences.core.stringPreferencesKey("printer.history")
         val COLLAPSED = stringSetPreferencesKey("printer.collapsed")
         val CAMERA = androidx.datastore.preferences.core.stringPreferencesKey("printer.camera")
-        val CARD_ORDER = androidx.datastore.preferences.core.stringPreferencesKey("printer.cardOrder")
+        val LEVEL_CHECKS = androidx.datastore.preferences.core.stringPreferencesKey("printer.levelChecks")
+        val CARD_ORDER =androidx.datastore.preferences.core.stringPreferencesKey("printer.cardOrder")
         val HIDE_VALUES = androidx.datastore.preferences.core.booleanPreferencesKey("printer.consoleHideValues")
     }
 }
@@ -114,6 +127,9 @@ class MemoryPrinterPrefs(initial: Set<String> = PrinterCards.COLLAPSED_AT_FIRST)
     private val orderState = MutableStateFlow(PrinterCards.ALL)
     override val cardOrder: Flow<List<String>> = orderState.asStateFlow()
     override suspend fun setCardOrder(order: List<String>) { orderState.value = PrinterCards.normalise(order) }
+    private val levelState = MutableStateFlow<List<com.edith.app.printer.feed.LevelCheck>>(emptyList())
+    override val levelChecks: Flow<List<com.edith.app.printer.feed.LevelCheck>> = levelState.asStateFlow()
+    override suspend fun addLevelCheck(check: com.edith.app.printer.feed.LevelCheck) { levelState.value = com.edith.app.printer.feed.BedLeveling.add(levelState.value, check) }
     private val cameraState = MutableStateFlow<String?>(null)
     override val camera: Flow<String?> = cameraState.asStateFlow()
     override suspend fun setCamera(id: String) { cameraState.value = id }

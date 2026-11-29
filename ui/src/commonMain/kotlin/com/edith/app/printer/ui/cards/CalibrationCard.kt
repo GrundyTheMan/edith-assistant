@@ -14,6 +14,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.edith.app.printer.feed.BedLeveling
+import com.edith.app.printer.feed.PrinterCommand
 import com.edith.app.printer.feed.CalibrationDriver
 import com.edith.app.printer.feed.CalibrationMcu
 import com.edith.app.printer.feed.PrinterCalibration
@@ -47,7 +49,7 @@ internal fun mcuLine(m: CalibrationMcu): String = buildList {
  * drivers costs the printer a little), and then Read anyway asks for it.
  */
 @Composable
-internal fun CalibrationCard(ui: CalibrationUi, onRead: (force: Boolean) -> Unit) {
+internal fun CalibrationCard(ui: CalibrationUi, onRead: (force: Boolean) -> Unit, ctx: ControlsCtx? = null) {
     Column(Modifier.testTag("calibration-card"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         val answer = ui.answer
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -62,13 +64,15 @@ internal fun CalibrationCard(ui: CalibrationUi, onRead: (force: Boolean) -> Unit
         if (answer == null) {
             if (ui.error == null && !ui.loading) Text("Reads the probe, the bed screws, the stepper drivers and the tuning values from the printer.", style = MaterialTheme.typography.bodySmall)
         } else {
-            CalibrationBody(answer.calibration)
+            CalibrationBody(answer.calibration, ui, ctx)
         }
+        // The helper is offered even before a first reading or when the printer has not reported its screws yet: the check is what produces them.
+        if (answer != null && answer.calibration.screws == null) Section("Bed screws") { BedHelper(null, ui, ctx) }
     }
 }
 
 @Composable
-private fun CalibrationBody(c: PrinterCalibration) {
+private fun CalibrationBody(c: PrinterCalibration, ui: CalibrationUi, ctx: ControlsCtx?) {
     val empty = c.probe == null && c.screws == null && c.drivers.isEmpty() && c.endstops.isEmpty() && c.mcus.isEmpty() && c.settings.isEmpty() && c.unsaved.isEmpty()
     if (empty) { Text("This printer reported nothing to show here.", style = MaterialTheme.typography.bodyMedium); return }
     if (c.unsaved.isNotEmpty()) {
@@ -86,7 +90,7 @@ private fun CalibrationBody(c: PrinterCalibration) {
         Section("Bed screws") {
             if (s.error) Text("The last bed check failed.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyMedium)
             s.maxDeviation?.let { Line("Worst difference", "${calNumber(it)} mm") }
-            s.screws.forEach { Line(it.name, "${it.adjust} (${calNumber(it.z)} mm)") }
+            BedHelper(s, ui, ctx)
         }
     }
     if (c.drivers.isNotEmpty()) {
@@ -102,6 +106,47 @@ private fun CalibrationBody(c: PrinterCalibration) {
     c.settings.forEach { g -> Section(g.title) { g.rows.forEach { Line(it.label, it.value) } } }
 }
 
+/**
+ * The bed-leveling helper (plan B1, Jarvis part 14 PR H). "Check the bed screws" runs Klipper's `SCREWS_TILT_CALCULATE` through the macro command: the printer homes and
+ * probes the bed, so Jarvis asks for a yes (the confirm sheet), Controls must be on, and not while printing. When the check ends the result is read and each screw gets its
+ * turn in words; the worst spread of each check is kept on this phone (last 20) to show whether it is getting better. A look-only phone sees the turns but no button.
+ */
+@Composable
+private fun BedHelper(screws: com.edith.app.printer.feed.CalibrationScrews?, ui: CalibrationUi, ctx: ControlsCtx?) {
+    val steps = screws?.let { BedLeveling.steps(it.screws) }.orEmpty()
+    val print = ctx?.ui?.state?.print
+    val printing = print != null && (print.state == "printing" || print.state == "paused" || print.busy)
+    Column(Modifier.testTag("bed-helper"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (ctx != null && ctx.mayControl) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                CmdButton(
+                    if (ui.checking) "Checking…" else "Check the bed screws",
+                    PrinterCommand.Macro(BedLeveling.MACRO).takeUnless { printing || ui.checking }, ctx, tag = "level-check",
+                )
+                if (ui.checking) Text("The printer is probing the bed. The result shows when it has finished.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("level-checking"))
+            }
+            if (printing) Text("Not while a print is running.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("level-printing"))
+            else WhyOff(ctx)
+            Refusal(ctx, "macro:${BedLeveling.MACRO}")
+            Text("The printer homes and probes the bed: keep the bed clear.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (screws == null || screws.screws.isEmpty()) {
+            Text("Not checked yet.", style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("level-none"))
+        } else {
+            steps.forEach { s ->
+                Line(s.name.replace('_', ' '), s.text, modifier = Modifier.testTag(if (s.turn) "screw-turn" else "screw-leave"), strong = s.turn)
+            }
+            Text(BedLeveling.words(ui.checks, steps), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("level-words"))
+            if (ui.checks.size >= 2) {
+                Text(
+                    "Spread of the last checks: " + ui.checks.takeLast(5).joinToString(", ") { BedLeveling.num(it.spread) } + " mm",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("level-history"),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 private fun Section(title: String, content: @Composable () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -111,10 +156,10 @@ private fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Line(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+private fun Line(label: String, value: String, modifier: Modifier = Modifier, strong: Boolean = false) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodyMedium)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = if (strong) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(2f))
     }
 }
 

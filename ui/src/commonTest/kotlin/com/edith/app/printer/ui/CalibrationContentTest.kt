@@ -77,7 +77,8 @@ class CalibrationContentTest {
         onNodeWithText("Probe").assertIsDisplayed()
         onNodeWithText("-0.35 mm").assertIsDisplayed()
         onNodeWithText("Bed screws").assertIsDisplayed()
-        onNodeWithText("CW 01:15 (0.1 mm)").assertIsDisplayed()
+        // The raw "CW 01:15" is now said as the turn to make (plan B1).
+        onNodeWithText("turn clockwise one full turn and a quarter turn", substring = true).assertIsDisplayed()
         onNodeWithText("Stepper drivers").assertIsDisplayed()
         onNodeWithText("X: overtemperature").assertIsDisplayed()
         onNodeWithText("triggered").assertIsDisplayed()
