@@ -3,7 +3,13 @@ package com.edith.app.printer.ui
 import com.edith.app.jarvis.FeedResult
 import com.edith.app.printer.MemoryPrinterPrefs
 import com.edith.app.printer.PrinterCards
+import com.edith.app.printer.feed.CalibrationAnswer
+import com.edith.app.printer.feed.CalibrationMcu
+import com.edith.app.printer.feed.ChecksAnswer
 import com.edith.app.printer.feed.Connections
+import com.edith.app.printer.feed.PrintInfo
+import com.edith.app.printer.feed.PrinterCalibration
+import com.edith.app.printer.feed.PrinterCheck
 import com.edith.app.printer.feed.ConsoleAnswer
 import com.edith.app.printer.feed.ConsoleLine
 import com.edith.app.printer.feed.FakePrinterFeed
@@ -260,5 +266,69 @@ class PrinterCardDataTest {
         assertEquals("screen", r.routes.snapshotIds.last())
         assertEquals("screen", r.data.ui.value.camera.cameraId)
         r.data.visible(PrinterCards.CAMERA, false); r.data.detached()
+    }
+
+    // --- Calibration and checks (plan B1 and B2) ---------------------------------------------------------------------
+
+    @Test fun `the Calibration card reads once when it opens and keeps what Jarvis said`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.calibrationAnswer = { FeedResult.Ok(CalibrationAnswer(PrinterCalibration(unsaved = listOf("probe z_offset")), cachedAt = 3)) }
+        r.data.visible(PrinterCards.CALIBRATION, true); runCurrent()
+        assertEquals(listOf(false), r.routes.calibrationForce)
+        assertEquals(listOf("probe z_offset"), r.data.ui.value.calibration.answer?.calibration?.unsaved)
+        assertEquals(3L, r.data.ui.value.calibration.answer?.cachedAt)
+        assertNull(r.data.ui.value.calibration.error)
+        r.data.visible(PrinterCards.CALIBRATION, false); r.data.visible(PrinterCards.CALIBRATION, true); runCurrent()
+        assertEquals("opening it again does not read again", 1, r.routes.calibrationForce.size)
+        r.data.detached()
+    }
+
+    @Test fun `Jarvis refusing while a print runs is shown and Read anyway asks with force`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.calibrationAnswer = { force ->
+            if (force) FeedResult.Ok(CalibrationAnswer(PrinterCalibration(mcus = listOf(CalibrationMcu("Main board", load = 0.1)))))
+            else FeedResult.Err(422, "REFUSED", "Not while printing: the printer would stop answering for several seconds.", "")
+        }
+        r.data.loadCalibration(force = false); runCurrent()
+        assertTrue(r.data.ui.value.calibration.refused)
+        assertTrue(r.data.ui.value.calibration.error!!.contains("Not while printing"))
+        assertNull(r.data.ui.value.calibration.answer)
+        r.data.loadCalibration(force = true); runCurrent()
+        assertEquals(listOf(false, true), r.routes.calibrationForce)
+        assertFalse(r.data.ui.value.calibration.refused)
+        assertNull(r.data.ui.value.calibration.error)
+        assertEquals("Main board", r.data.ui.value.calibration.answer?.calibration?.mcus?.single()?.name)
+    }
+
+    @Test fun `a printer that does not answer shows the words and no card data`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.calibrationAnswer = { FeedResult.Err(502, "PRINTER_UNREACHABLE", "x", "") }
+        r.data.loadCalibration(force = false); runCurrent()
+        assertNotNull(r.data.ui.value.calibration.error)
+        assertFalse(r.data.ui.value.calibration.refused)
+        assertFalse(r.data.ui.value.calibration.loading)
+    }
+
+    @Test fun `Jarvis's notes are read when Status opens and again when a print ends`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.checksAnswer = FeedResult.Ok(ChecksAnswer(listOf(PrinterCheck("warn", "The filament sensor is off.")), "A restart forgets the live Z offset."))
+        r.data.visible(PrinterCards.STATUS, true); runCurrent()
+        assertEquals(1, r.routes.checksCalls)
+        assertEquals("The filament sensor is off.", r.data.ui.value.checks.checks.single().text)
+        assertEquals("A restart forgets the live Z offset.", r.data.ui.value.checks.restartNote)
+        say(r, 2, state = printerState().copy(print = PrintInfo(state = "printing"))); runCurrent()
+        assertTrue("none are kept while a print runs", r.data.ui.value.checks.checks.isEmpty())
+        say(r, 3, state = printerState().copy(print = PrintInfo(state = "complete"))); runCurrent()
+        assertEquals("asked again when the print ended", 2, r.routes.checksCalls)
+        assertEquals(1, r.data.ui.value.checks.checks.size)
+        r.data.detached()
+    }
+
+    @Test fun `a failed checks read leaves the page without notes and says nothing`() = runTest(UnconfinedTestDispatcher()) {
+        val r = ready(rig())
+        r.routes.checksAnswer = FeedResult.Unreachable
+        r.data.visible(PrinterCards.STATUS, true); runCurrent()
+        assertEquals(ChecksUi(), r.data.ui.value.checks)
+        r.data.detached()
     }
 }

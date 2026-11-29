@@ -27,9 +27,10 @@ object PrinterCards {
     const val HISTORY = "history"
     const val CONSOLE = "console"
     const val MESH = "mesh"
+    const val CALIBRATION = "calibration"
     const val SYSTEM = "system"
 
-    val ALL = listOf(STATUS, CAMERA, TEMPERATURES, TOOLHEAD, FANS, LIMITS, SENSORS, SLOTS, MACROS, FILES, OBJECTS, QUEUE, RECORDINGS, HISTORY, CONSOLE, MESH, SYSTEM)
+    val ALL = listOf(STATUS, CAMERA, TEMPERATURES, TOOLHEAD, FANS, LIMITS, SENSORS, SLOTS, MACROS, FILES, OBJECTS, QUEUE, RECORDINGS, HISTORY, CONSOLE, MESH, CALIBRATION, SYSTEM)
 
     /** A saved order made whole: unknown or repeated ids dropped, and any card it does not name (a newer one) added at its place in [ALL]'s order after the rest. */
     fun normalise(saved: List<String>): List<String> {

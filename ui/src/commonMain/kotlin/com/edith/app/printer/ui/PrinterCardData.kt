@@ -78,6 +78,17 @@ class CameraUi(val cameraId: String? = null, val frame: ByteArray? = null, val n
 /** The presets editor: saving, Jarvis's refusal in its words, and a count that goes up when a save worked (the dialog closes on it). */
 data class PresetsUi(val saving: Boolean = false, val error: String? = null, val saved: Int = 0)
 
+/** The Calibration card: what Jarvis read (null until read), why it could not, and when it is a kept reading. [refused] is Jarvis's "not while printing": the card then offers Read anyway. */
+data class CalibrationUi(
+    val answer: com.edith.app.printer.feed.CalibrationAnswer? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val refused: Boolean = false,
+)
+
+/** Jarvis's notes for the Print and Restart buttons and the Status card (spec 16.2). Empty until read, and while a print runs. */
+data class ChecksUi(val checks: List<com.edith.app.printer.feed.PrinterCheck> = emptyList(), val restartNote: String? = null)
+
 data class CardsUi(
     val chart: List<ChartLine> = emptyList(),
     val chartHidden: Set<String> = emptySet(),
@@ -87,6 +98,8 @@ data class CardsUi(
     val camera: CameraUi = CameraUi(),
     val macros: MacrosUi = MacrosUi(),
     val presets: PresetsUi = PresetsUi(),
+    val calibration: CalibrationUi = CalibrationUi(),
+    val checks: ChecksUi = ChecksUi(),
 )
 
 /**
@@ -114,6 +127,9 @@ class PrinterCardData(
     private var historyLoaded = false
     private var consoleLoaded = false
     private var macrosLoaded = false
+    private var calibrationLoaded = false
+    private var checksLoaded = false
+    private var wasBusy: Boolean? = null
     private var cameraJob: Job? = null
     private var consoleJob: Job? = null
     private var uploadJob: Job? = null
@@ -149,6 +165,8 @@ class PrinterCardData(
         historyLoaded = false
         consoleLoaded = false
         macrosLoaded = false
+        calibrationLoaded = false
+        checksLoaded = false
     }
 
     /** The page came back: the cards that are open load again. */
@@ -167,11 +185,15 @@ class PrinterCardData(
         PrinterCards.CONSOLE -> !consoleLoaded
         PrinterCards.MACROS -> !macrosLoaded
         PrinterCards.CAMERA -> cameraJob?.isActive != true
+        PrinterCards.CALIBRATION -> !calibrationLoaded
+        PrinterCards.STATUS -> !checksLoaded
         else -> false
     }
 
     private fun opened(card: String) {
         when (card) {
+            PrinterCards.CALIBRATION -> loadCalibration(force = false)
+            PrinterCards.STATUS -> loadChecks()
             PrinterCards.TEMPERATURES -> seedChart()
             PrinterCards.HISTORY -> loadHistory(start = 0)
             PrinterCards.CONSOLE -> loadConsole()
@@ -192,6 +214,41 @@ class PrinterCardData(
             _ui.update { it.copy(chart = chart.lines()) }
         }
         if (PrinterCards.CONSOLE in open && consoleLoaded && a.consoleSeq > consoleSeq) fetchNewConsole()
+        // Jarvis's notes are about an idle printer: ask again when a print ends (and drop them when one starts).
+        val busy = a.state.print.state == "printing" || a.state.print.state == "paused"
+        if (wasBusy != null && wasBusy != busy) { if (busy) _ui.update { it.copy(checks = ChecksUi()) } else if (PrinterCards.STATUS in open) loadChecks() }
+        wasBusy = busy
+    }
+
+    // --- Calibration and checks (spec 16.1, 16.2) ---------------------------------------------------------------------------
+
+    /**
+     * Reads the Calibration card's data. Jarvis reads the stepper drivers over their wire, so it allows one real read every 10 seconds and refuses
+     * while a print runs unless [force] (the "Read anyway" button, which is the page's own rule). Nothing here sends anything to the printer.
+     */
+    fun loadCalibration(force: Boolean) {
+        val routes = session.routes() ?: return
+        if (_ui.value.calibration.loading) return
+        _ui.update { it.copy(calibration = it.calibration.copy(loading = true, error = null, refused = false)) }
+        scope.launch {
+            when (val r = routes.calibration(force)) {
+                is FeedResult.Ok -> { calibrationLoaded = true; _ui.update { it.copy(calibration = CalibrationUi(answer = r.value)) } }
+                else -> _ui.update {
+                    it.copy(calibration = it.calibration.copy(loading = false, error = PrinterWords.forFailure(r), refused = r is FeedResult.Err && r.code == "REFUSED"))
+                }
+            }
+        }
+    }
+
+    /** Jarvis's notes for the Print and Restart buttons and the Status card; a failure leaves the page without notes, never blocking anything. */
+    fun loadChecks() {
+        val routes = session.routes() ?: return
+        scope.launch {
+            when (val r = routes.checks(false)) {
+                is FeedResult.Ok -> { checksLoaded = true; _ui.update { it.copy(checks = ChecksUi(r.value.checks, r.value.restartNote?.takeIf { n -> n.isNotBlank() })) } }
+                else -> Unit
+            }
+        }
     }
 
     // --- Temperatures ----------------------------------------------------------------------------------------------------

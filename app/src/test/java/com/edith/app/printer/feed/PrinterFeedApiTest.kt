@@ -256,6 +256,59 @@ class PrinterFeedApiTest {
         assertEquals("finished", (r as FeedResult.Ok).value.events[0].kind)
     }
 
+    @Test fun `the events list carries a picture id and the new kinds`() = runBlocking {
+        server.enqueue(json("""{"seq":7,"events":[{"seq":7,"time":1,"kind":"watch-problem","title":"Print watch","text":"Spaghetti.","picture":"12"}]}"""))
+        val e = (feed().events(after = null, waitS = 0) as FeedResult.Ok).value.events.single()
+        assertEquals("watch-problem", e.kind)
+        assertEquals("12", e.picture)
+    }
+
+    @Test fun `a kept picture is asked for by its id`() = runBlocking {
+        val jpeg = byteArrayOf(1, 2, 3)
+        server.enqueue(MockResponse.Builder().code(200).addHeader("Content-Type", "image/jpeg").body(Buffer().write(jpeg)).build())
+        val r = feed().picture("12")
+        assertEquals("/v1/printer/pictures/12", server.takeRequest().url.encodedPath)
+        assertTrue(jpeg.contentEquals((r as FeedResult.Ok).value))
+    }
+
+    // --- Calibration and checks (spec 16.1, 16.2) ---------------------------------------------------------------------
+
+    @Test fun `calibration reads Jarvis's own shape and force is only sent when asked`() = runBlocking {
+        server.enqueue(json("""{"calibration":{"probe":{"lastResult":0.012,"zOffset":-0.35},"screws":{"error":false,"maxDeviation":0.1,"screws":[{"name":"front left","adjust":"base","z":0.0,"isBase":true},{"name":"rear","adjust":"CW 01:15","z":0.1,"isBase":false}]},"drivers":[{"id":"tmc2209 stepper_x","label":"X","temperature":41.5,"runCurrent":0.8,"faults":["overtemperature"]}],"endstops":[{"axis":"X","triggered":false}],"mcus":[{"name":"Main board","version":"v0.12","load":0.07}],"unsaved":["probe z_offset"],"settings":[{"title":"Motion","rows":[{"label":"Velocity","value":"300"}]}]},"cachedAt":5}"""))
+        val r = feed().calibration(force = false)
+        val first = server.takeRequest().url
+        assertEquals("/v1/printer/calibration", first.encodedPath)
+        assertEquals(null, first.queryParameter("force"))
+        val c = (r as FeedResult.Ok).value
+        assertEquals(5L, c.cachedAt)
+        assertEquals(-0.35, c.calibration.probe?.zOffset)
+        assertEquals("CW 01:15", c.calibration.screws?.screws?.get(1)?.adjust)
+        assertEquals(listOf("overtemperature"), c.calibration.drivers.single().faults)
+        assertEquals("probe z_offset", c.calibration.unsaved.single())
+        assertEquals("300", c.calibration.settings.single().rows.single().value)
+        server.enqueue(json("""{"calibration":{"drivers":[],"endstops":[],"mcus":[],"unsaved":[],"settings":[]}}"""))
+        feed().calibration(force = true)
+        assertEquals("1", server.takeRequest().url.queryParameter("force"))
+    }
+
+    @Test fun `calibration refused while a print runs keeps Jarvis's words and its code`() = runBlocking {
+        server.enqueue(json("""{"error":{"code":"REFUSED","message":"Not while printing: the printer would stop answering for several seconds."}}""", 422))
+        val r = feed().calibration(force = false)
+        assertTrue(r is FeedResult.Err && r.code == "REFUSED")
+        assertTrue(PrinterWords.forFailure(r).contains("Not while printing"))
+    }
+
+    @Test fun `checks give Jarvis's notes and the restart note`() = runBlocking {
+        server.enqueue(json("""{"checks":[{"level":"warn","text":"The filament sensor is off."},{"level":"info","text":"No bed mesh is in use."}],"restartNote":"A restart forgets the live Z offset (+0.05 mm)."}"""))
+        val a = (feed().checks() as FeedResult.Ok).value
+        assertEquals("/v1/printer/checks", server.takeRequest().url.encodedPath)
+        assertTrue(a.checks[0].isWarning)
+        assertFalse(a.checks[1].isWarning)
+        assertEquals("A restart forgets the live Z offset (+0.05 mm).", a.restartNote)
+        server.enqueue(json("""{"checks":[],"restartNote":null}"""))
+        assertEquals(null, (feed().checks() as FeedResult.Ok).value.restartNote)
+    }
+
     // --- When Jarvis can't be reached or has forgotten the phone -----------------------------------------------------
 
     @Test fun `a removed phone is Unauthorized and the connection is told`() = runBlocking {

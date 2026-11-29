@@ -51,6 +51,13 @@ internal class FakePrinterRoutes : PrinterRoutes {
         return commandAnswers.removeFirstOrNull() ?: CommandAnswer.Sent(command.toString(), Risks.NONE)
     }
     override suspend fun events(after: Long?, waitS: Int) = error("not used")
+    /** What `calibration` and `checks` answer, and how they were asked (force or not). */
+    var calibrationAnswer: (Boolean) -> FeedResult<CalibrationAnswer> = { FeedResult.Ok(CalibrationAnswer()) }
+    val calibrationForce = mutableListOf<Boolean>()
+    override suspend fun calibration(force: Boolean): FeedResult<CalibrationAnswer> { calibrationForce += force; return calibrationAnswer(force) }
+    var checksAnswer: FeedResult<ChecksAnswer> = FeedResult.Ok(ChecksAnswer())
+    var checksCalls = 0
+    override suspend fun checks(force: Boolean): FeedResult<ChecksAnswer> { checksCalls++; return checksAnswer }
     var settingsAnswer: FeedResult<SettingsAnswer> = FeedResult.Ok(SettingsAnswer())
     val settingsCalls = mutableListOf<Pair<List<Preset>?, List<String>?>>()
     override suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer> { settingsCalls += presets to hiddenMacros; return settingsAnswer }

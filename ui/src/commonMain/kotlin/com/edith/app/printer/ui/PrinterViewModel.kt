@@ -133,6 +133,8 @@ data class PrinterActions(
     val cardVisible: (String, Boolean) -> Unit = { _, _ -> },
     val toggleSeries: (String) -> Unit = {},
     val moreHistory: () -> Unit = {},
+    /** Read the Calibration card (true: also while a print runs, the "Read anyway" button). */
+    val loadCalibration: (Boolean) -> Unit = {},
     val setHideValues: (Boolean) -> Unit = {},
     val clearConsole: () -> Unit = {},
     val loadFiles: (Boolean) -> Unit = {},

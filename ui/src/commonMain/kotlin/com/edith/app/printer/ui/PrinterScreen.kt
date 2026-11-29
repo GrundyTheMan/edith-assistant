@@ -39,6 +39,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.edith.app.printer.PrinterCards
 import com.edith.app.printer.feed.PrinterScreenState
 import com.edith.app.printer.feed.Connections
+import com.edith.app.printer.ui.cards.CalibrationCard
 import com.edith.app.printer.ui.cards.CameraCard
 import com.edith.app.printer.ui.cards.ControlsCtx
 import com.edith.app.printer.ui.cards.FirmwareRestartButton
@@ -64,7 +65,17 @@ import com.edith.app.printer.ui.cards.ToolheadCard
 fun PrinterContent(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, cards: CardsUi = CardsUi(), controls: ControlUi = ControlUi()) {
     val snackbar = androidx.compose.runtime.remember { androidx.compose.material3.SnackbarHostState() }
     androidx.compose.runtime.LaunchedEffect(controls.message) { controls.message?.let { snackbar.showSnackbar(it); a.messageShown() } }
-    controls.sheet?.let { ConfirmSheet(it, onConfirm = a.confirm, onDismiss = a.dismissSheet) }
+    controls.sheet?.let { s ->
+        // Jarvis's notes show on the questions they are about: starting a print and restarting (what a restart forgets). They never block the buttons.
+        val command = s.command
+        val starting = command is com.edith.app.printer.feed.PrinterCommand.Start
+        val restarting = command is com.edith.app.printer.feed.PrinterCommand.Restart || command is com.edith.app.printer.feed.PrinterCommand.FirmwareRestart
+        ConfirmSheet(
+            s, onConfirm = a.confirm, onDismiss = a.dismissSheet,
+            checks = if (starting || restarting) cards.checks.checks else emptyList(),
+            restartNote = if (restarting) cards.checks.restartNote else null,
+        )
+    }
     Scaffold(
         snackbarHost = { androidx.compose.material3.SnackbarHost(snackbar) },
         topBar = {
@@ -170,7 +181,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
             )
             CardFrame(title(id), id !in ui.collapsed, onToggle = { a.toggleCard(id) }, id = id, onVisible = a.cardVisible, arrange = arrange) {
                 when (id) {
-                    PrinterCards.STATUS -> StatusCard(ui, state, is24Hour, a.dismissAlert, controls, a.send)
+                    PrinterCards.STATUS -> StatusCard(ui, state, is24Hour, a.dismissAlert, controls, a.send, data.checks.checks)
                     PrinterCards.CAMERA -> CameraCard(state, data.camera, a.chooseCamera, ctx)
                     PrinterCards.TEMPERATURES -> TemperatureCard(state, data.chart, data.chartHidden, a.toggleSeries, ctx, data.presets, a.savePresets, a.clearPresetsError)
                     PrinterCards.TOOLHEAD -> ToolheadCard(state, ctx)
@@ -185,6 +196,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.CONSOLE -> ConsoleCard(data.console, a.setHideValues, a.clearConsole, ctx, a.rememberConsoleLine)
                     PrinterCards.MACROS -> MacrosCard(data.macros, ctx, a.setMacroQuery, a.setHiddenMacros)
                     PrinterCards.MESH -> state.mesh?.let { MeshCard(it) }
+                    PrinterCards.CALIBRATION -> CalibrationCard(data.calibration, a.loadCalibration)
                     PrinterCards.SYSTEM -> SystemCard(state, ctx)
                     else -> Unit
                 }
@@ -209,6 +221,7 @@ private fun title(id: String) = when (id) {
     PrinterCards.LIMITS -> "Limits and retraction"
     PrinterCards.SLOTS -> "Filament slots"
     PrinterCards.MESH -> "Bed mesh"
+    PrinterCards.CALIBRATION -> "Calibration"
     PrinterCards.MACROS -> "Macros"
     else -> id.replaceFirstChar { it.uppercase() }
 }
@@ -243,7 +256,7 @@ private fun CardFrame(title: String, expanded: Boolean, onToggle: () -> Unit, id
 fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pickUpload: () -> Unit = {}) = PrinterActions(
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
     back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
-    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, setHideValues = data::setHideValues,
+    cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, loadCalibration = data::loadCalibration, setHideValues = data::setHideValues,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,
     setMacroQuery = data::setMacroQuery, setHiddenMacros = data::setHiddenMacros, rememberConsoleLine = data::rememberConsoleLine, savePresets = data::savePresets, clearPresetsError = data::clearPresetsError,

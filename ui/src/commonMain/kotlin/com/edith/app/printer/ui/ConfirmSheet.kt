@@ -24,10 +24,19 @@ import androidx.compose.ui.unit.dp
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ConfirmSheet(sheet: ConfirmUi, onConfirm: () -> Unit, onDismiss: () -> Unit) {
+fun ConfirmSheet(
+    sheet: ConfirmUi,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+    /** Jarvis's notes for this command (Print, Restart, Firmware restart): shown above the buttons, never blocking them (plan B2). */
+    checks: List<com.edith.app.printer.feed.PrinterCheck> = emptyList(),
+    /** What a restart would throw away, when the command is one. */
+    restartNote: String? = null,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), modifier = Modifier.testTag("confirm-sheet")) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(sheet.question, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag("confirm-question"))
+            com.edith.app.printer.ui.cards.ChecksList(checks, restartNote)
             Button(
                 onClick = onConfirm,
                 modifier = Modifier.fillMaxWidth().testTag("confirm-yes"),

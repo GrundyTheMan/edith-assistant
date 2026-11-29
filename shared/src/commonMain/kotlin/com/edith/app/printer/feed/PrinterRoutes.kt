@@ -21,6 +21,10 @@ interface PrinterRoutes {
     suspend fun events(after: Long?, waitS: Int): FeedResult<EventsAnswer>
     /** A picture Jarvis kept for an event (a finished print, a watch problem): JPEG bytes. Jarvis keeps the last 50. */
     suspend fun picture(id: String): FeedResult<ByteArray> = FeedResult.Unreachable
+    /** The Calibration card's data (spec 16.1). Read on demand: Jarvis refuses it while a print runs unless [force]. */
+    suspend fun calibration(force: Boolean = false): FeedResult<CalibrationAnswer> = FeedResult.Unreachable
+    /** Jarvis's notes for the Print and Restart buttons (spec 16.2); empty while a print runs. */
+    suspend fun checks(force: Boolean = false): FeedResult<ChecksAnswer> = FeedResult.Unreachable
     suspend fun settings(presets: List<Preset>?, hiddenMacros: List<String>?): FeedResult<SettingsAnswer>
     /** Sends a file (stage 3); [onProgress] gets the bytes sent so far. Cancelling the coroutine aborts the request. */
     suspend fun upload(name: String, source: Source, size: Long, onProgress: (Long) -> Unit = {}): FeedResult<String>

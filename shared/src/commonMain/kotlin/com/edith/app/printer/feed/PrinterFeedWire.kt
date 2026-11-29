@@ -344,3 +344,62 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 
 /** The error body of a refused command that needs the owner's yes: `{ "error": {…}, "check": {…} }`. */
 @Serializable data class CheckErrorBody(val check: Check = Check())
+
+// --- Calibration and checks (spec part 16.1 and 16.2; Jarvis's `src/shared/printerCalibration.ts` and `printerChecks.ts`) -----------------
+
+@Serializable data class CalibrationDriver(
+    val id: String = "",
+    val label: String = "",
+    /** °C, when the driver reports one. */
+    val temperature: Double? = null,
+    /** A. */
+    val runCurrent: Double? = null,
+    val holdCurrent: Double? = null,
+    /** Plain words for each fault flag the driver has up. */
+    val faults: List<String> = emptyList(),
+)
+
+@Serializable data class CalibrationScrew(
+    val name: String = "",
+    /** How to turn it: "CW 01:15", or "base" for the one the others are measured against. */
+    val adjust: String = "",
+    /** mm, the height there. */
+    val z: Double = 0.0,
+    val isBase: Boolean = false,
+)
+
+@Serializable data class CalibrationScrews(val error: Boolean = false, val maxDeviation: Double? = null, val screws: List<CalibrationScrew> = emptyList())
+
+@Serializable data class CalibrationProbe(val lastResult: Double? = null, val lastTriggered: Boolean? = null, val zOffset: Double? = null)
+
+@Serializable data class CalibrationEndstop(val axis: String = "", val triggered: Boolean = false)
+
+@Serializable data class CalibrationMcu(val name: String = "", val version: String? = null, /** 0 to 1: how busy the board's processor is. */ val load: Double? = null)
+
+@Serializable data class CalibrationRow(val label: String = "", val value: String = "")
+
+@Serializable data class CalibrationGroup(val title: String = "", val rows: List<CalibrationRow> = emptyList())
+
+/** What the Calibration card shows, as Jarvis read it from the printer (spec 16.1). Everything may be missing on a printer without the object. */
+@Serializable data class PrinterCalibration(
+    val probe: CalibrationProbe? = null,
+    val manualProbeActive: Boolean = false,
+    val screws: CalibrationScrews? = null,
+    val drivers: List<CalibrationDriver> = emptyList(),
+    val endstops: List<CalibrationEndstop> = emptyList(),
+    val mcus: List<CalibrationMcu> = emptyList(),
+    /** Settings changed and not yet saved with SAVE_CONFIG, as "section option". */
+    val unsaved: List<String> = emptyList(),
+    val settings: List<CalibrationGroup> = emptyList(),
+)
+
+/** `GET /v1/printer/calibration`: [cachedAt] (ms) is set when Jarvis answers with an earlier reading (at most one real read per 10 s). */
+@Serializable data class CalibrationAnswer(val calibration: PrinterCalibration = PrinterCalibration(), val cachedAt: Long? = null)
+
+/** One note from Jarvis for the Print and Restart buttons and the Status card: [level] is `warn` (needs a look) or `info`. The words are Jarvis's; Edith does not port the rules. */
+@Serializable data class PrinterCheck(val level: String = "info", val text: String = "") {
+    val isWarning: Boolean get() = level == "warn"
+}
+
+/** `GET /v1/printer/checks`: [restartNote] says what a Klipper or firmware restart would throw away, or null when nothing. */
+@Serializable data class ChecksAnswer(val checks: List<PrinterCheck> = emptyList(), val restartNote: String? = null)
