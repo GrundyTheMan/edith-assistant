@@ -199,7 +199,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.CONSOLE -> ConsoleCard(data.console, a.setHideValues, a.clearConsole, ctx, a.rememberConsoleLine)
                     PrinterCards.MACROS -> MacrosCard(data.macros, ctx, a.setMacroQuery, a.setHiddenMacros)
                     PrinterCards.MESH -> state.mesh?.let { MeshCard(it) }
-                    PrinterCards.CALIBRATION -> CalibrationCard(data.calibration, a.loadCalibration)
+                    PrinterCards.CALIBRATION -> CalibrationCard(data.calibration, a.loadCalibration, ctx)
                     PrinterCards.RECORDINGS -> RecordingsCard(data.recordings, ui.now, ui.zone, a.loadRecordings, a.saveRecording, a.clearRecordingMessage)
                     PrinterCards.SYSTEM -> SystemCard(state, ctx)
                     else -> Unit

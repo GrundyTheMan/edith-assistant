@@ -4,6 +4,8 @@ import com.edith.app.jarvis.FeedResult
 import com.edith.app.printer.PrinterCards
 import com.edith.app.printer.PrinterPrefs
 import com.edith.app.printer.feed.PrinterCameras
+import com.edith.app.printer.feed.BedLeveling
+import com.edith.app.printer.feed.LevelCheck
 import com.edith.app.printer.feed.ChartBuffer
 import com.edith.app.printer.feed.ChartLine
 import com.edith.app.printer.feed.ConsoleLine
@@ -84,6 +86,9 @@ data class CalibrationUi(
     val loading: Boolean = false,
     val error: String? = null,
     val refused: Boolean = false,
+    /** The bed-leveling helper (plan B1): a check is running on the printer (the result is read when it ends), and the checks kept on this phone, oldest first. */
+    val checking: Boolean = false,
+    val checks: List<com.edith.app.printer.feed.LevelCheck> = emptyList(),
 )
 
 /** Jarvis's notes for the Print and Restart buttons and the Status card (spec 16.2). Empty until read, and while a print runs. */
@@ -139,6 +144,8 @@ class PrinterCardData(
     private val scope: CoroutineScope,
     /** Where a picked file is opened (a disk read); tests give their own. */
     private val io: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
+    /** The phone's clock in ms, for dating a bed check; tests give their own. */
+    private val nowMs: () -> Long = { kotlin.time.Clock.System.now().toEpochMilliseconds() },
 ) {
     private val _ui = MutableStateFlow(CardsUi())
     val ui: StateFlow<CardsUi> = _ui.asStateFlow()
@@ -159,6 +166,8 @@ class PrinterCardData(
     private var recordingsJob: Job? = null
     private var downloadJob: Job? = null
     private var wasBusy: Boolean? = null
+    private var levelSawBusy = false
+    private var levelJob: Job? = null
     private var cameraJob: Job? = null
     private var consoleJob: Job? = null
     private var uploadJob: Job? = null
@@ -171,6 +180,7 @@ class PrinterCardData(
                 if (s is PrinterScreenState.Live && !s.stale) onLive(s)
             }
         }
+        scope.launch { prefs.levelChecks.collect { c -> _ui.update { it.copy(calibration = it.calibration.copy(checks = c)) } } }
         scope.launch { prefs.consoleHideValues.collect { hide -> _ui.update { it.copy(console = it.console.copy(hideValues = hide)) } } }
         scope.launch { prefs.consoleHistory.collect { h -> _ui.update { it.copy(console = it.console.copy(history = h)) } } }
     }
@@ -195,6 +205,8 @@ class PrinterCardData(
         consoleLoaded = false
         macrosLoaded = false
         calibrationLoaded = false
+        levelJob?.cancel(); levelJob = null
+        _ui.update { it.copy(calibration = it.calibration.copy(checking = false)) }
         checksLoaded = false
         trackingLoaded = false
         recordingsLoaded = false
@@ -256,6 +268,10 @@ class PrinterCardData(
         val busy = a.state.print.state == "printing" || a.state.print.state == "paused"
         if (wasBusy != null && wasBusy != busy) { if (busy) _ui.update { it.copy(checks = ChecksUi()) } else if (PrinterCards.STATUS in open) loadChecks() }
         wasBusy = busy
+        // A bed check ends when the printer stops being busy after it was; then the result is read and kept.
+        if (_ui.value.calibration.checking) {
+            if (a.state.print.busy) levelSawBusy = true else if (levelSawBusy) finishLevelCheck()
+        }
     }
 
     // --- Calibration and checks (spec 16.1, 16.2) ---------------------------------------------------------------------------
@@ -264,18 +280,41 @@ class PrinterCardData(
      * Reads the Calibration card's data. Jarvis reads the stepper drivers over their wire, so it allows one real read every 10 seconds and refuses
      * while a print runs unless [force] (the "Read anyway" button, which is the page's own rule). Nothing here sends anything to the printer.
      */
-    fun loadCalibration(force: Boolean) {
+    fun loadCalibration(force: Boolean) = readCalibration(force, record = false)
+
+    /** [record]: this read is the result of a bed check the phone started, so its spread is kept in the history (a kept earlier reading is not a result and is not recorded). */
+    private fun readCalibration(force: Boolean, record: Boolean) {
         val routes = session.routes() ?: return
         if (_ui.value.calibration.loading) return
         _ui.update { it.copy(calibration = it.calibration.copy(loading = true, error = null, refused = false)) }
         scope.launch {
             when (val r = routes.calibration(force)) {
-                is FeedResult.Ok -> { calibrationLoaded = true; _ui.update { it.copy(calibration = CalibrationUi(answer = r.value)) } }
+                is FeedResult.Ok -> {
+                    calibrationLoaded = true
+                    _ui.update { it.copy(calibration = it.calibration.copy(answer = r.value, loading = false, error = null, refused = false)) }
+                    val spread = if (record && r.value.cachedAt == null) r.value.calibration.screws?.screws?.let { BedLeveling.spreadOf(it) } else null
+                    if (spread != null) prefs.addLevelCheck(LevelCheck(nowMs(), spread))
+                }
                 else -> _ui.update {
                     it.copy(calibration = it.calibration.copy(loading = false, error = PrinterWords.forFailure(r), refused = r is FeedResult.Err && r.code == "REFUSED"))
                 }
             }
         }
+    }
+
+    /** The bed check was accepted by Jarvis: wait for the printer to be busy and then not (or [LEVEL_WAIT_MS] if it never looked busy), then read the result. */
+    private fun startLevelCheck() {
+        levelSawBusy = false
+        _ui.update { it.copy(calibration = it.calibration.copy(checking = true)) }
+        levelJob?.cancel()
+        levelJob = scope.launch { delay(LEVEL_WAIT_MS); if (_ui.value.calibration.checking && !levelSawBusy) finishLevelCheck() }
+    }
+
+    private fun finishLevelCheck() {
+        levelJob?.cancel(); levelJob = null
+        levelSawBusy = false
+        _ui.update { it.copy(calibration = it.calibration.copy(checking = false)) }
+        readCalibration(force = false, record = true)
     }
 
     // --- Maintenance, prices and how prints ended (spec 16.3) -------------------------------------------------------------
@@ -538,6 +577,7 @@ class PrinterCardData(
      * so a refusal or a "No" on the confirmation leaves the sheet as it is.
      */
     fun commandSent(command: com.edith.app.printer.feed.PrinterCommand) {
+        if (command is com.edith.app.printer.feed.PrinterCommand.Macro && command.name == BedLeveling.MACRO) { startLevelCheck(); return }
         val path = when (command) {
             is com.edith.app.printer.feed.PrinterCommand.DeleteFile -> command.path
             is com.edith.app.printer.feed.PrinterCommand.Start -> command.path
@@ -677,6 +717,8 @@ class PrinterCardData(
         const val FRAME_MS = 700L
         /** After the live stream is refused, about 30 seconds of one-a-second pictures before it is tried again. */
         const val STREAM_RETRY_LOOPS = 40
+        /** A bed check that never looked busy (over before the page saw it) is read after this long anyway. */
+        const val LEVEL_WAIT_MS = 30_000L
         /** A stream that ended well is reopened after this long. */
         const val STREAM_REOPEN_MS = 300L
     }
