@@ -107,6 +107,11 @@ fun IosLiveTile(live: LiveUi, sound: Boolean = false) {
 /** A camera's live picture over the whole screen, with its sound, from a tap on its tile on the Today tab (K8.3); Close goes back to the tiles and the camera keeps streaming there. */
 @Composable
 fun IosLiveFullScreen(live: LiveUi, onClose: () -> Unit, onDetails: (() -> Unit)? = null) {
+    // The app is portrait only; a camera full screen may be tilted, and closing it puts the app upright again.
+    DisposableEffect(Unit) {
+        IosOrientation.allowLandscape(true)
+        onDispose { IosOrientation.allowLandscape(false) }
+    }
     androidx.compose.ui.window.Dialog(
         onDismissRequest = onClose,
         properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false),

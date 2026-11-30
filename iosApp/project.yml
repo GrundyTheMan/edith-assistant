@@ -26,7 +26,8 @@ targets:
       properties:
         CFBundleDisplayName: Edith
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        # Landscape is listed so a camera can be turned full screen; PushBridge.supportedInterfaceOrientationsFor keeps everything else portrait.
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         ITSAppUsesNonExemptEncryption: false
         # Compose Multiplatform throws at start-up on a 120 Hz iPhone without this (found by a crash in the Phase 0 spike).
         CADisableMinimumFrameDurationOnPhone: true
