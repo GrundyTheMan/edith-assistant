@@ -72,4 +72,31 @@ class HomeContentTest {
         onNodeWithText("Porch light").assertIsDisplayed()
         onNodeWithText("Front door").assertDoesNotExist()
     }
+
+    private val printer = HomeDevice("printer", "3D printer", null, DeviceType.Printer, setOf(Capability.PrintControl), "printer",
+        state = DeviceState(print = com.edith.app.home.PrintJob(state = com.edith.app.home.PrintState.Idle, viaJarvis = true)), stateAt = now)
+
+    /** Reached through Jarvis the printer's own camera list is not known, yet the Camera button is there and asks for live video. */
+    @Test fun theCameraButtonOnAPrinterReachedThroughJarvisAsksForLiveVideo() = runComposeUiTest {
+        val asked = mutableListOf<String>()
+        setContent { EdithTheme { HomeContent(HomeUi(connected = true, view = HomeView(devices = listOf(printer), readAt = now), now = now, jarvisPaired = true), HomeTabActions(watchPrinter = { asked += it.name })) } }
+        onNodeWithTag("printer-camera").performClick()
+        assertEquals(listOf("3D printer"), asked)
+    }
+
+    @Test fun theLiveDialogShowsTheCameraAndCloses() = runComposeUiTest {
+        var closed = false
+        val live = PrinterLiveUi("3D printer", listOf(com.edith.app.printer.feed.PrinterCamera("video", "Camera")))
+        setContent { EdithTheme { HomeContent(HomeUi(connected = true, view = HomeView(devices = listOf(printer), readAt = now), now = now, printerLive = live), HomeTabActions(stopLive = { closed = true })) } }
+        onNodeWithTag("camera-card").assertIsDisplayed()
+        onNodeWithTag("camera-connecting").assertIsDisplayed()
+        onNodeWithTag("printer-live-close").performClick()
+        assertEquals(true, closed)
+    }
+
+    @Test fun whenJarvisCannotGiveALiveViewTheDialogSaysWhy() = runComposeUiTest {
+        val live = PrinterLiveUi("3D printer", error = "This printer has no camera.")
+        setContent { EdithTheme { HomeContent(HomeUi(connected = true, view = HomeView(devices = listOf(printer), readAt = now), now = now, printerLive = live), HomeTabActions()) } }
+        onNodeWithTag("printer-live-error").assertIsDisplayed()
+    }
 }
