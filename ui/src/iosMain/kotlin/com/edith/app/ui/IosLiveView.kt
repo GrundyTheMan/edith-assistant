@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import androidx.compose.ui.viewinterop.UIKitViewController
 import com.edith.app.blink.hls.HlsLiveSession
@@ -179,9 +180,11 @@ private fun IosLivePlayer(feed: StreamLiveFeed, tile: Boolean = false, sound: Bo
     }
     if (tile) {
         Box(Modifier.fillMaxSize()) {
+            // A tile is only a picture: its native view must not be interactive, or it takes the tap (and the scroll) before the tile's own tap, which opens it full screen, sees it.
             UIKitViewController(
                 factory = { AVPlayerViewController().also { it.player = player; it.showsPlaybackControls = false } },
                 modifier = Modifier.fillMaxSize(),
+                properties = UIKitInteropProperties(isInteractive = false, isNativeAccessibilityEnabled = false),
             )
             if (stuck) Text("No picture yet. Open the Home tab's live view for details.", color = androidx.compose.ui.graphics.Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.align(Alignment.Center).padding(8.dp))
         }
@@ -213,7 +216,10 @@ private fun IosRtcPlayer(feed: PeerLiveFeed, tile: Boolean = false) {
         }
     }
     if (tile) {
-        UIKitView(factory = { bridged.swift.makeVideoView() }, modifier = Modifier.fillMaxSize())
+        UIKitView(
+            factory = { bridged.swift.makeVideoView() }, modifier = Modifier.fillMaxSize(),
+            properties = UIKitInteropProperties(isInteractive = false, isNativeAccessibilityEnabled = false),
+        )
         return
     }
     UIKitView(
