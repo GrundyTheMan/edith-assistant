@@ -94,6 +94,14 @@ class HomeContentTest {
         assertEquals(true, closed)
     }
 
+    @Test fun anOfflineCameraSaysWhyInJarvisWords() = runComposeUiTest {
+        val live = PrinterLiveUi("3D printer", listOf(com.edith.app.printer.feed.PrinterCamera("video", "Camera")),
+            com.edith.app.printer.ui.CameraUi("video", offline = true, why = "Jarvis says: The camera isn't answering. (PRINTER_UNREACHABLE)"))
+        setContent { EdithTheme { HomeContent(HomeUi(connected = true, view = HomeView(devices = listOf(printer), readAt = now), now = now, printerLive = live), HomeTabActions()) } }
+        onNodeWithTag("camera-offline").assertIsDisplayed()
+        onNodeWithTag("camera-offline-why").assertIsDisplayed()
+    }
+
     @Test fun whenJarvisCannotGiveALiveViewTheDialogSaysWhy() = runComposeUiTest {
         val live = PrinterLiveUi("3D printer", error = "This printer has no camera.")
         setContent { EdithTheme { HomeContent(HomeUi(connected = true, view = HomeView(devices = listOf(printer), readAt = now), now = now, printerLive = live), HomeTabActions()) } }

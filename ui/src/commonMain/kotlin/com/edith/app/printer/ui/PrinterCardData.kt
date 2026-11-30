@@ -82,7 +82,7 @@ data class ConsoleUi(val lines: List<ConsoleLine> = emptyList(), val hideValues:
 data class MacrosUi(val answer: com.edith.app.printer.feed.MacrosAnswer? = null, val loading: Boolean = false, val error: String? = null, val query: String = "")
 
 /** The camera picture: [frame] is the newest JPEG or PNG; [number] changes with each picture so the page redraws even for equal bytes. */
-class CameraUi(val cameraId: String? = null, val frame: ByteArray? = null, val number: Int = 0, val offline: Boolean = false)
+class CameraUi(val cameraId: String? = null, val frame: ByteArray? = null, val number: Int = 0, val offline: Boolean = false, val why: String? = null)
 
 /** The presets editor: saving, Jarvis's refusal in its words, and a count that goes up when a save worked (the dialog closes on it). */
 data class PresetsUi(val saving: Boolean = false, val error: String? = null, val saved: Int = 0)
@@ -719,19 +719,19 @@ class PrinterCardData(
                     // does not answer) the loop uses the one-a-second pictures below for a while and then tries the stream again.
                     if (streamSkip > 0) streamSkip--
                     else {
-                        var gotFrame = false
-                        val s = routes.cameraStream(chosen) { frame ->
-                            gotFrame = true; failures = 0
+                        // A stream that sends no picture in time is cut off, so the pictures below take over (on the iPhone a stream call can wait without handing one on).
+                        val t = com.edith.app.printer.feed.PrinterLive.streamOnce(routes, chosen) { frame ->
+                            failures = 0
                             camera = CameraUi(chosen, frame, camera.number + 1, offline = false)
                             _ui.update { it.copy(camera = camera) }
                         }
-                        if (gotFrame) { delay(STREAM_REOPEN_MS); continue }   // it ran and ended (Jarvis closes it after ten minutes): open it again
-                        if (s is FeedResult.Unauthorized) { delay(FRAME_MS); continue }
+                        if (t.gotFrame) { delay(STREAM_REOPEN_MS); continue }   // it ran and ended (Jarvis closes it after ten minutes): open it again
+                        if (t.result is FeedResult.Unauthorized) { delay(FRAME_MS); continue }
                         streamSkip = STREAM_RETRY_LOOPS
                     }
                     when (val r = routes.snapshot(chosen)) {
                         is FeedResult.Ok -> { failures = 0; camera = CameraUi(chosen, r.value, camera.number + 1, offline = false); _ui.update { it.copy(camera = camera) } }
-                        else -> { failures++; if (failures >= 2) { camera = CameraUi(chosen, camera.frame, camera.number, offline = true); _ui.update { it.copy(camera = camera) } } }
+                        else -> { failures++; if (failures >= 2) { camera = CameraUi(chosen, camera.frame, camera.number, offline = true, why = com.edith.app.printer.feed.PrinterLive.whyNot(r)); _ui.update { it.copy(camera = camera) } } }
                     }
                 }
                 delay(FRAME_MS)

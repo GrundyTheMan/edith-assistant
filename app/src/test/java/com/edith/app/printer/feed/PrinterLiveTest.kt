@@ -54,15 +54,31 @@ class PrinterLiveTest {
     }
 
     @Test fun `every picture of the stream reaches the viewer and the stream is opened again when it ends`() = runTest {
-        val r = routes().also { it.streamFrames = listOf(byteArrayOf(1), byteArrayOf(2)); it.streamEnd = FeedResult.Ok(Unit) }
+        val r = routes().also { it.streamFrames = listOf(byteArrayOf(1), byteArrayOf(2)); it.streamEnd = FeedResult.Ok(Unit); it.snapshotAnswer = { FeedResult.Ok(byteArrayOf(9)) } }
         val opened = live(r).open() as PrinterLive.Opened.Ready
         val frames = mutableListOf<Int>()
         val job = launch { live(r).run(opened, opened.chosen, {}) { frames += it[0].toInt() } }
-        advanceTimeBy(PrinterLive.REOPEN_MS + 50)
+        advanceTimeBy(PrinterLive.PICTURE_MS + PrinterLive.REOPEN_MS + 50)
         job.cancel()
-        assertEquals(listOf(1, 2, 1, 2), frames)
+        // One picture at once (9), then the stream's pictures, and the stream is opened again when it ends.
+        assertEquals(listOf(9, 1, 2, 1, 2), frames)
         assertEquals(listOf("video", "video"), r.streamIds)
-        assertTrue("the stream was used, not the pictures", r.snapshotIds.isEmpty())
+        assertEquals("only the first look used a picture", 1, r.snapshotIds.size)
+    }
+
+    @Test fun `a stream that never sends a picture is cut off and the pictures take over`() = runTest {
+        val r = routes().also { it.streamHangs = true; it.snapshotAnswer = { FeedResult.Ok(byteArrayOf(5)) } }
+        val opened = live(r).open() as PrinterLive.Opened.Ready
+        val frames = mutableListOf<Int>()
+        val job = launch { live(r).run(opened, opened.chosen, {}) { frames += it[0].toInt() } }
+        runCurrent()
+        assertEquals("the first picture is there at once, before the stream is given any time", listOf(5), frames)
+        advanceTimeBy(PrinterLive.PICTURE_MS + PrinterLive.FIRST_FRAME_MS + 50)
+        assertEquals("the stream was tried once", 1, r.streamIds.size)
+        advanceTimeBy(PrinterLive.PICTURE_MS * 3)
+        job.cancel()
+        assertTrue("pictures keep coming after the stream is dropped (${frames.size})", frames.size >= 4)
+        assertEquals("and it is not opened again straight away", 1, r.streamIds.size)
     }
 
     @Test fun `when Jarvis refuses the stream the one-a-second pictures are used`() = runTest {
@@ -80,17 +96,24 @@ class PrinterLiveTest {
 
     @Test fun `two misses in a row say the camera is offline and a picture says it is back`() = runTest {
         val r = routes()
-        var answer: FeedResult<ByteArray> = FeedResult.Unreachable
+        var answer: FeedResult<ByteArray> = FeedResult.Err(502, "PRINTER_UNREACHABLE", "The camera isn't answering.", "")
         r.snapshotAnswer = { answer }
         val opened = live(r).open() as PrinterLive.Opened.Ready
-        val offline = mutableListOf<Boolean>()
+        val offline = mutableListOf<String?>()
         val job = launch { live(r).run(opened, opened.chosen, { offline += it }) {} }
         runCurrent()
         advanceTimeBy(PrinterLive.PICTURE_MS + 50)
-        assertEquals(listOf(true), offline)
+        assertEquals(listOf<String?>("Jarvis says: The camera isn't answering. (PRINTER_UNREACHABLE)"), offline)
         answer = FeedResult.Ok(byteArrayOf(1))
         advanceTimeBy(PrinterLive.PICTURE_MS)
         job.cancel()
-        assertEquals(listOf(true, false), offline)
+        assertEquals(listOf<String?>("Jarvis says: The camera isn't answering. (PRINTER_UNREACHABLE)", null), offline)
+    }
+
+    @Test fun `the reason for a failed picture is Jarvis's own words or why there was no answer`() {
+        assertEquals("Jarvis can't be reached.", PrinterLive.whyNot(FeedResult.Unreachable))
+        assertEquals("Jarvis doesn't know this phone any more.", PrinterLive.whyNot(FeedResult.Unauthorized))
+        assertEquals("Jarvis says: the camera didn't answer (X)", PrinterLive.whyNot(FeedResult.Err(500, "X", "", "")))
+        assertEquals("Jarvis says: Busy.", PrinterLive.whyNot(FeedResult.Err(500, null, "Busy.", "")))
     }
 }

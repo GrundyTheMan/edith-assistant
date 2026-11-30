@@ -1,10 +1,15 @@
 package com.edith.app.printer.feed
 
+import com.edith.app.core.log.Log
+import com.edith.app.core.log.LogTag
 import com.edith.app.jarvis.FeedResult
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.launch
 
 /**
  * The printer's camera as live video for the Home tab's Camera button, always through Jarvis (the stream is Jarvis's camera stream, spec 6.9 and 14.8:
@@ -32,33 +37,64 @@ class PrinterLive(private val feed: PrinterFeedSource) {
     }
 
     /**
-     * Hands every picture of [camera] to [onFrame] as it arrives, until the caller is cancelled. The stream first; when Jarvis will not give one the one-a-second pictures
-     * are used for a while and the stream is tried again. [onOffline] says whether the camera is answering (two misses in a row mean no).
+     * Hands every picture of [camera] to [onFrame] as it arrives, until the caller is cancelled. One picture is asked for first, so there is something to see
+     * at once. Then the stream; when Jarvis will not give one, or it sends no picture in time, the one-a-second pictures are used for a while and the stream is
+     * tried again. [onOffline] says whether the camera is answering (two misses in a row mean no).
      */
-    suspend fun run(opened: Opened.Ready, camera: PrinterCamera, onOffline: (Boolean) -> Unit, onFrame: suspend (ByteArray) -> Unit) {
+    suspend fun run(opened: Opened.Ready, camera: PrinterCamera, onOffline: (String?) -> Unit, onFrame: suspend (ByteArray) -> Unit) {
         val routes = opened.routes
         var failures = 0
         var streamSkip = 0
-        while (coroutineContext.isActive) {
-            if (streamSkip > 0) streamSkip--
+        var first = true
+        while (currentCoroutineContext().isActive) {
+            if (first) first = false
+            else if (streamSkip > 0) streamSkip--
             else {
-                var gotFrame = false
-                val s = routes.cameraStream(camera.id) { frame -> gotFrame = true; failures = 0; onOffline(false); onFrame(frame) }
-                if (gotFrame) { delay(REOPEN_MS); continue }
-                if (s is FeedResult.Unauthorized) { delay(PICTURE_MS); continue }
+                val t = streamOnce(routes, camera.id) { frame -> failures = 0; onOffline(null); onFrame(frame) }
+                if (t.gotFrame) { delay(REOPEN_MS); continue }
+                if (t.result is FeedResult.Unauthorized) { delay(PICTURE_MS); continue }
                 streamSkip = RETRY_LOOPS
             }
             when (val r = routes.snapshot(camera.id)) {
-                is FeedResult.Ok -> { failures = 0; onOffline(false); onFrame(r.value) }
-                else -> { failures++; if (failures >= 2) onOffline(true) }
+                is FeedResult.Ok -> { failures = 0; onOffline(null); onFrame(r.value) }
+                else -> { failures++; if (failures >= 2) onOffline(whyNot(r)) }
             }
             delay(PICTURE_MS)
         }
     }
 
+    /** What one try at the stream came to: whether any picture arrived, and how the call ended (null when it was cut off for sending nothing). */
+    class StreamTry(val gotFrame: Boolean, val result: FeedResult<Unit>?)
+
     companion object {
         const val PICTURE_MS = 700L
         const val RETRY_LOOPS = 40
         const val REOPEN_MS = 300L
+        /**
+         * How long a stream may take to send its first picture before it is cut off. Jarvis waits about ten seconds for the camera's first picture before it answers at all,
+         * so a stream that says nothing for longer is not coming (on the iPhone a call can wait without ever handing on a picture).
+         */
+        const val FIRST_FRAME_MS = 12_000L
+
+        /** What a failed picture request says, in words: Jarvis's own message and code when it answered, otherwise why there was no answer. */
+        fun whyNot(r: FeedResult<*>): String = when (r) {
+            is FeedResult.Err -> "Jarvis says: ${r.message.ifBlank { "the camera didn't answer" }}${r.code?.let { " ($it)" }.orEmpty()}"
+            FeedResult.Unauthorized -> "Jarvis doesn't know this phone any more."
+            else -> "Jarvis can't be reached."
+        }
+
+        /** One try at [routes]'s camera stream: every picture goes to [onFrame]; a stream that sends none within [FIRST_FRAME_MS] is cut off. */
+        suspend fun streamOnce(routes: PrinterRoutes, cameraId: String, onFrame: suspend (ByteArray) -> Unit): StreamTry {
+            var gotFrame = false
+            val result: FeedResult<Unit>? = coroutineScope {
+                val call = async { routes.cameraStream(cameraId) { frame -> gotFrame = true; onFrame(frame) } }
+                val watchdog = launch {
+                    delay(FIRST_FRAME_MS)
+                    if (!gotFrame) { Log.w(LogTag.Home, "The printer camera stream sent no picture in ${FIRST_FRAME_MS / 1000} s; using pictures instead"); call.cancel() }
+                }
+                try { call.await() } catch (e: CancellationException) { if (currentCoroutineContext().isActive) null else throw e } finally { watchdog.cancel() }
+            }
+            return StreamTry(gotFrame, result)
+        }
     }
 }

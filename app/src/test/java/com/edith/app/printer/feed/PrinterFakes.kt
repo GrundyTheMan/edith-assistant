@@ -46,7 +46,14 @@ internal class FakePrinterRoutes : PrinterRoutes {
     var streamFrames: List<ByteArray> = emptyList()
     var streamEnd: FeedResult<Unit> = FeedResult.Err(429, "TOO_MANY", "Two views are already open.", "")
     val streamIds = mutableListOf<String>()
-    override suspend fun cameraStream(cameraId: String, onFrame: suspend (ByteArray) -> Unit): FeedResult<Unit> { streamIds += cameraId; streamFrames.forEach { onFrame(it) }; return streamEnd }
+    /** A stream that is opened and then says nothing, as the iPhone's can: it waits until the caller gives up on it. */
+    var streamHangs = false
+    override suspend fun cameraStream(cameraId: String, onFrame: suspend (ByteArray) -> Unit): FeedResult<Unit> {
+        streamIds += cameraId
+        if (streamHangs) kotlinx.coroutines.awaitCancellation()
+        streamFrames.forEach { onFrame(it) }
+        return streamEnd
+    }
     /** What `command` was asked, and what it answers next (the default is Sent). */
     class CommandCall(val command: PrinterCommand, val via: String, val confirmed: Boolean, val dryRun: Boolean, val requestId: String?)
     val commandCalls = mutableListOf<CommandCall>()
