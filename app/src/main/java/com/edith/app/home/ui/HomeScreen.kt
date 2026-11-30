@@ -37,4 +37,4 @@ fun HomeScreen(onOpenSettings: () -> Unit, onOpenPrinter: () -> Unit = {}, vm: H
 }
 
 /** The Home tab's view model, made from the app's container (the shared class has no factory: the iPhone makes it its own way). */
-val HomeViewModelFactory = viewModelFactory { c, _ -> HomeViewModel(c.home, c.clock) { c.accounts.jarvisConnection() != null } }
+val HomeViewModelFactory = viewModelFactory { c, _ -> HomeViewModel(c.home, c.clock, { c.accounts.jarvisConnection() != null }, com.edith.app.printer.feed.PrinterLive(c.printerFeed)) }

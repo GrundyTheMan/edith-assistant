@@ -78,6 +78,9 @@ data class HomeTabActions(
     val hide: (HomeDevice) -> Unit = {},
     val snapshot: (HomeDevice) -> Unit = {},
     val startLive: (HomeDevice) -> Unit = {},
+    /** The printer tile's Camera button: live video through Jarvis (the single picture when no Jarvis shares the printer). */
+    val watchPrinter: (HomeDevice) -> Unit = {},
+    val choosePrinterCamera: (String) -> Unit = {},
     val stopLive: () -> Unit = {},
     val confirm: () -> Unit = {},
     val dismiss: () -> Unit = {},
@@ -159,6 +162,7 @@ fun HomeContent(ui: HomeUi, a: HomeTabActions, overlays: HomeOverlays = HomeOver
     open?.let { key -> ui.view.devices.firstOrNull { it.key == key } }?.let { d -> Controls(d, ui, a) { open = null } }
     ui.pending?.let { p -> ConfirmDialog(p, a) }
     ui.picture?.let { (name, jpeg) -> PictureDialog(name, jpeg, a.closePicture) }
+    ui.printerLive?.let { PrinterLiveDialog(it, a.choosePrinterCamera, a.stopLive) }
     ui.clips?.let { c -> ClipsDialog(c, ui.now, a, overlays.clipPlayer) }
     ui.live?.let { overlays.live(it, a.stopLive) }
 }
@@ -249,9 +253,10 @@ private fun PrinterTile(d: HomeDevice, ui: HomeUi, a: HomeTabActions) {
                 if (paused) TextButton(onClick = { a.send(d, DeviceCommand.Resume) }) { Text("Resume") }
                 if (printing || paused) TextButton(onClick = { a.send(d, DeviceCommand.CancelPrint) }) { Text("Cancel print") }
                 TextButton(onClick = a.openPrinter, modifier = Modifier.testTag("printer-details")) { Text(if (ui.jarvisPaired) "Details" else "Printer page") }
-                if (d.has(Capability.Snapshot) && d.online) {
+                // Through Jarvis the camera is asked for when pressed (Jarvis lists it), so the button does not wait for the printer's own camera list.
+                if ((d.has(Capability.Snapshot) || (ui.jarvisPaired && job?.viaJarvis == true)) && d.online) {
                     if (d.key in ui.fetching) CircularProgressIndicator(Modifier.size(24.dp).padding(end = 4.dp))
-                    else TextButton(onClick = { a.snapshot(d) }) { Text("Camera") }
+                    else TextButton(onClick = { a.watchPrinter(d) }, modifier = Modifier.testTag("printer-camera")) { Text("Camera") }
                     if (d.has(Capability.Live) && d.online) TextButton(onClick = { a.startLive(d) }) { Text("Live") }
                 }
             }
@@ -364,6 +369,23 @@ private fun PictureDialog(name: String, jpeg: ByteArray, onClose: () -> Unit) {
     )
 }
 
+/** The printer's live camera: the Printer page's Camera card (its rotation, flips and camera chips) in a dialog, or why there is no picture. */
+@Composable
+internal fun PrinterLiveDialog(live: PrinterLiveUi, onChoose: (String) -> Unit, onClose: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(live.name) },
+        text = {
+            when {
+                live.error != null -> Text(live.error, Modifier.testTag("printer-live-error"))
+                live.cameras.isEmpty() -> Text("Connecting…", Modifier.testTag("camera-connecting"))
+                else -> com.edith.app.printer.ui.cards.CameraCard(com.edith.app.printer.feed.PrinterState(cameras = live.cameras), live.camera, onChoose)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("printer-live-close")) { Text("Close") } },
+    )
+}
+
 /** Jarvis's fan presets. */
 private val FAN_SPEEDS = listOf("Low" to 33, "Medium" to 66, "High" to 100)
 
@@ -397,7 +419,7 @@ data class LiveUi(
 /** The Home tab's actions, wired to [this] view model: the same on every platform, which adds only where Settings and the Printer page are. */
 fun HomeViewModel.tabActions(openSettings: () -> Unit, openPrinter: () -> Unit = {}) = HomeTabActions(
     refresh = ::refresh, chip = ::selectChip, toggle = ::toggle, send = ::send, step = ::step,
-    favorite = ::setFavorite, hide = ::hide, snapshot = ::snapshot, startLive = ::startLive, stopLive = ::stopLive, confirm = ::confirm, dismiss = ::dismiss,
+    favorite = ::setFavorite, hide = ::hide, snapshot = ::snapshot, startLive = ::startLive, watchPrinter = ::watchPrinter, choosePrinterCamera = ::choosePrinterCamera, stopLive = ::stopLive, confirm = ::confirm, dismiss = ::dismiss,
     closePicture = ::closePicture, messageShown = ::messageShown, openSettings = openSettings,
     openClips = ::openClips, closeClips = ::closeClips, moreClips = ::loadMoreClips, playClip = ::play, closePlayer = ::closePlayer, openPrinter = openPrinter,
 )

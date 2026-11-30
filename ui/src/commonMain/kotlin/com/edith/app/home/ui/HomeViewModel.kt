@@ -73,6 +73,8 @@ data class HomeUi(
     val live: LiveUi? = null,
     /** A Jarvis is paired (C38): the printer tile then says Details, and the Printer page can reach the printer through it. */
     val jarvisPaired: Boolean = false,
+    /** The printer's live camera while its dialog is open (null: closed). */
+    val printerLive: PrinterLiveUi? = null,
 ) {
     /** The devices the chip shows. Favorites with none starred show everything, with a hint. */
     val shown: List<HomeDevice> get() = view.devices.filter { chip.includes(it, favorites) }
@@ -95,8 +97,21 @@ data class ClipsUi(
     val playError: String? = null,
 )
 
-/** The Home tab (C25 §5): Jarvis's Home page on the phone. */
-class HomeViewModel(private val home: Home, private val clock: Clock, private val jarvisPaired: () -> Boolean = { false }) : ViewModel() {
+/** The printer's live camera dialog: [cameras] is Jarvis's list (a chip each when there are several), [camera] the picture being shown, [error] why there is none. */
+data class PrinterLiveUi(
+    val name: String,
+    val cameras: List<com.edith.app.printer.feed.PrinterCamera> = emptyList(),
+    val camera: com.edith.app.printer.ui.CameraUi = com.edith.app.printer.ui.CameraUi(),
+    val error: String? = null,
+)
+
+/** The Home tab (C25 §5): Jarvis's Home page on the phone. [printerLive] gives the printer's Camera button a live view through Jarvis. */
+class HomeViewModel(
+    private val home: Home,
+    private val clock: Clock,
+    private val jarvisPaired: () -> Boolean = { false },
+    private val printerLive: com.edith.app.printer.feed.PrinterLive? = null,
+) : ViewModel() {
     private val local = MutableStateFlow(Local())
     private data class Local(
         val stepping: Map<String, Double> = emptyMap(),
@@ -108,6 +123,7 @@ class HomeViewModel(private val home: Home, private val clock: Clock, private va
         val chip: HomeChip? = null,
         val clips: ClipsUi? = null,
         val live: LiveUi? = null,
+        val printerLive: PrinterLiveUi? = null,
     )
 
     val state: StateFlow<HomeUi> = combine(home.view, home.choices, home.status, local, home.hasClips) { view, choices, status, l, hasClips ->
@@ -117,7 +133,7 @@ class HomeViewModel(private val home: Home, private val clock: Clock, private va
             chip = l.chip ?: saved ?: HomeChip.All,   // never switches by itself (starring one mustn't jump to Favorites)
             favorites = choices.favorites, now = l.now, stepping = l.stepping, pending = l.pending,
             picture = l.picture, fetching = l.fetching, message = l.message,
-            hasClips = hasClips, clips = l.clips, live = l.live, jarvisPaired = jarvisPaired(),
+            hasClips = hasClips, clips = l.clips, live = l.live, jarvisPaired = jarvisPaired(), printerLive = l.printerLive,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUi())
 
@@ -231,14 +247,54 @@ class HomeViewModel(private val home: Home, private val clock: Clock, private va
         }
     }
 
+    private var printerJob: Job? = null
+
+    /**
+     * The printer tile's Camera button: the printer's live video through Jarvis (its camera stream), in a dialog. When Jarvis is not paired or does not share the printer,
+     * the old single picture straight from the printer is shown instead.
+     */
+    fun watchPrinter(device: HomeDevice, picked: String? = null) {
+        val live = printerLive
+        if (live == null || !jarvisPaired()) { snapshot(device); return }
+        printerJob?.cancel()
+        watched = device
+        local.value = local.value.copy(printerLive = PrinterLiveUi(device.name))
+        printerJob = viewModelScope.launch {
+            when (val o = live.open(picked)) {
+                is com.edith.app.printer.feed.PrinterLive.Opened.No -> {
+                    if (o.notShared) { local.value = local.value.copy(printerLive = null); snapshot(device) }
+                    else local.value = local.value.copy(printerLive = PrinterLiveUi(device.name, error = o.why))
+                }
+                is com.edith.app.printer.feed.PrinterLive.Opened.Ready -> {
+                    val id = o.chosen.id
+                    local.value = local.value.copy(printerLive = PrinterLiveUi(device.name, o.cameras, com.edith.app.printer.ui.CameraUi(id)))
+                    live.run(o, o.chosen,
+                        onOffline = { off -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, it.camera.frame, it.camera.number, offline = off)) } },
+                    ) { frame -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, frame, it.camera.number + 1)) } }
+                }
+            }
+        }
+    }
+
+    /** A camera chip on the printer dialog. */
+    fun choosePrinterCamera(id: String) { watched?.let { watchPrinter(it, id) } }
+    private var watched: HomeDevice? = null
+
+    private fun update(change: (PrinterLiveUi) -> PrinterLiveUi) {
+        local.value = local.value.copy(printerLive = local.value.printerLive?.let(change))
+    }
+
     /** Stops the live view and the camera's stream. Also called when the app leaves the screen (battery). */
     fun stopLive() {
+        printerJob?.cancel(); printerJob = null
+        if (local.value.printerLive != null) local.value = local.value.copy(printerLive = null)
         liveJob?.cancel(); liveJob = null
         liveFeed?.stop(); liveFeed = null
         if (local.value.live != null) local.value = local.value.copy(live = null)
     }
 
     override fun onCleared() {
+        printerJob?.cancel()
         liveFeed?.stop(); liveFeed = null
     }
 

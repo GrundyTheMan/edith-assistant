@@ -123,6 +123,8 @@ class IosApp(
     val todayPrefs: com.edith.app.today.TodayPrefs,
     /** Printer alerts while the app is open (plan A4); while it is closed Jarvis sends an Apple push. */
     val printerAlerts: com.edith.app.alerts.ForegroundPrinterAlerts,
+    /** The Home printer tile's Camera button: live video through Jarvis. */
+    val printerLive: com.edith.app.printer.feed.PrinterLive,
 )
 
 /**
@@ -253,7 +255,7 @@ fun createIosApp(ringPeers: com.edith.app.ring.RingPeerFactory? = null): IosApp 
         end = { platform.UIKit.UIApplication.sharedApplication.endBackgroundTask(it as ULong) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
     )
-    return IosApp(container, secrets, settings, registry, IosAttachmentIntake("$dir/pending", AppDispatchers.Default), attachmentStore, accounts, home, printerSession, printerPrefs, alerts, alertPrefs, speech, voiceMemos, com.edith.app.attachments.IosAttachmentPlayer { speech.stop() }, com.edith.app.voice.capture.IosSpeechInput(), handsFree, com.edith.app.accounts.mail.MailRanker(container.ollama, com.edith.app.accounts.mail.MailRatingStore("$dir/${com.edith.app.accounts.mail.MailRatingStore.FILE_NAME}")), com.edith.app.today.DataStoreTodayPrefs(settings.store), com.edith.app.alerts.ForegroundPrinterAlerts(com.edith.app.alerts.PrinterAlertWatcher(printerFeed, SystemClock), alertPrefs, container.appScope).also { it.start() })
+    return IosApp(container, secrets, settings, registry, IosAttachmentIntake("$dir/pending", AppDispatchers.Default), attachmentStore, accounts, home, printerSession, printerPrefs, alerts, alertPrefs, speech, voiceMemos, com.edith.app.attachments.IosAttachmentPlayer { speech.stop() }, com.edith.app.voice.capture.IosSpeechInput(), handsFree, com.edith.app.accounts.mail.MailRanker(container.ollama, com.edith.app.accounts.mail.MailRatingStore("$dir/${com.edith.app.accounts.mail.MailRatingStore.FILE_NAME}")), com.edith.app.today.DataStoreTodayPrefs(settings.store), com.edith.app.alerts.ForegroundPrinterAlerts(com.edith.app.alerts.PrinterAlertWatcher(printerFeed, SystemClock), alertPrefs, container.appScope).also { it.start() }, com.edith.app.printer.feed.PrinterLive(printerFeed))
 }
 
 /** The app's private folder for data, made on first use. */

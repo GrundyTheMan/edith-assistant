@@ -87,7 +87,7 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
         EdithTheme {
             Surface {
                 var tab by rememberSaveable { mutableStateOf(TAB_TODAY) }   // Edith opens on Today (K8.1)
-                val homeVm = viewModel { com.edith.app.home.ui.HomeViewModel(app.home, app.container.clock) { app.accounts.jarvisConnection() != null } }
+                val homeVm = viewModel { com.edith.app.home.ui.HomeViewModel(app.home, app.container.clock, { app.accounts.jarvisConnection() != null }, app.printerLive) }
                 val printerVm = viewModel { com.edith.app.printer.ui.PrinterViewModel(app.printerSession, app.printerPrefs, app.container.clock) }
                 var showPrinter by rememberSaveable { mutableStateOf(false) }
                 var showCheck by rememberSaveable { mutableStateOf(false) }
