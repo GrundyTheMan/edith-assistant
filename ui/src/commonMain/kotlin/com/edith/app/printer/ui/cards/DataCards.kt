@@ -124,6 +124,8 @@ internal fun CameraCard(state: PrinterState, camera: CameraUi, onChoose: (String
                         picture == null -> Text("Connecting…", Modifier.testTag("camera-connecting"))
                     }
                 }
+                // Why, in Jarvis's words: "offline" alone says nothing about what to do.
+                if (camera.offline && camera.why != null) Text(camera.why, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("camera-offline-why"))
                 if (tappable) Text(
                     if (tapOff) "The printer's own screen. Turn on Controls to tap it." else "The printer's own screen. Tap it to press its buttons: they act on the printer.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("screen-tap-note"),

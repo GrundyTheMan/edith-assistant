@@ -269,7 +269,7 @@ class HomeViewModel(
                     val id = o.chosen.id
                     local.value = local.value.copy(printerLive = PrinterLiveUi(device.name, o.cameras, com.edith.app.printer.ui.CameraUi(id)))
                     live.run(o, o.chosen,
-                        onOffline = { off -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, it.camera.frame, it.camera.number, offline = off)) } },
+                        onOffline = { why -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, it.camera.frame, it.camera.number, offline = why != null, why = why)) } },
                     ) { frame -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, frame, it.camera.number + 1)) } }
                 }
             }
