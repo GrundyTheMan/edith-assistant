@@ -10,6 +10,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlin.time.TimeSource
 
 /**
  * The printer's camera as live video for the Home tab's Camera button, always through Jarvis (the stream is Jarvis's camera stream, spec 6.9 and 14.8:
@@ -50,10 +51,15 @@ class PrinterLive(private val feed: PrinterFeedSource) {
             if (first) first = false
             else if (streamSkip > 0) streamSkip--
             else {
-                val t = streamOnce(routes, camera.id) { frame -> failures = 0; onOffline(null); onFrame(frame) }
+                val started = TimeSource.Monotonic.markNow()
+                var frames = 0
+                val t = streamOnce(routes, camera.id) { frame -> frames++; failures = 0; onOffline(null); onFrame(frame) }
+                val ms = started.elapsedNow().inWholeMilliseconds
+                Log.i(LogTag.Home, "Printer camera stream try: $frames pictures in ${ms / 1000} s (${if (ms > 0) frames * 10_000 / ms / 10.0 else 0.0} a second), ended: ${t.result?.let { it::class.simpleName } ?: "cut off"}")
                 if (t.gotFrame) { delay(REOPEN_MS); continue }
                 if (t.result is FeedResult.Unauthorized) { delay(PICTURE_MS); continue }
                 streamSkip = RETRY_LOOPS
+                Log.w(LogTag.Home, "Printer camera: no stream, using one picture every $PICTURE_MS ms for the next $RETRY_LOOPS rounds")
             }
             when (val r = routes.snapshot(camera.id)) {
                 is FeedResult.Ok -> { failures = 0; onOffline(null); onFrame(r.value) }
