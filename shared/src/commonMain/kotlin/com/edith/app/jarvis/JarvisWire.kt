@@ -1,13 +1,42 @@
 package com.edith.app.jarvis
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonDecoder
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+import kotlin.math.roundToLong
 
 /**
  * The wire types of Jarvis's "Edith feed" (C38; the contract is `docs/design/jarvis-feed-spec.md` part 7). Unknown
  * fields are ignored, so Jarvis may add fields without breaking Edith; times are milliseconds since 1970 UTC.
  */
 val feedJson = Json { ignoreUnknownKeys = true; explicitNulls = false; encodeDefaults = false }
+
+/**
+ * A whole number of milliseconds that is read even when it comes with a fraction. Moonraker's times are seconds with a fraction; Jarvis multiplied them by
+ * 1000 and sent them unrounded (`1764000000728.9`) until its own whole-millisecond change, and a plain `Long` refuses that, which made the printer's History,
+ * Maintenance, Files and Console cards say "Jarvis answered something Edith didn't expect." The fraction is rounded to the nearest millisecond.
+ */
+object LenientLong : KSerializer<Long> {
+    override val descriptor: SerialDescriptor = PrimitiveSerialDescriptor("LenientLong", PrimitiveKind.LONG)
+
+    override fun deserialize(decoder: Decoder): Long {
+        val json = decoder as? JsonDecoder ?: return decoder.decodeLong()
+        val value = json.decodeJsonElement().jsonPrimitive
+        return value.longOrNull ?: value.doubleOrNull?.roundToLong() ?: throw SerializationException("Expected a number but found $value")
+    }
+
+    override fun serialize(encoder: Encoder, value: Long) = encoder.encodeLong(value)
+}
 
 @Serializable data class Hello(val app: String = "", val version: Int = 0)
 
