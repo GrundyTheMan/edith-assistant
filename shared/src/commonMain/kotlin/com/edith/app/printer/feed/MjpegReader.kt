@@ -1,6 +1,8 @@
 package com.edith.app.printer.feed
 
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.readByte
 import io.ktor.utils.io.readByteArray
 import io.ktor.utils.io.readLine
 
