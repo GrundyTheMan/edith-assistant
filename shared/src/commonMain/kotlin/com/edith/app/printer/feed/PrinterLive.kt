@@ -56,6 +56,7 @@ class PrinterLive(private val feed: PrinterFeedSource) {
                 val t = streamOnce(routes, camera.id) { frame -> if (frames == 0) onMode("stream"); frames++; failures = 0; onOffline(null); onFrame(frame) }
                 val ms = started.elapsedNow().inWholeMilliseconds
                 Log.i(LogTag.Home, "Printer camera stream try: $frames pictures in ${ms / 1000} s (${if (ms > 0) frames * 10_000 / ms / 10.0 else 0.0} a second), ended: ${t.result?.let { it::class.simpleName } ?: "cut off"}")
+                lastTry = "last stream try: $frames pictures in ${ms / 1000} s, ${t.result?.let { it::class.simpleName } ?: "cut off"}"
                 if (t.gotFrame) { delay(REOPEN_MS); continue }
                 if (t.result is FeedResult.Unauthorized) { delay(PICTURE_MS); continue }
                 streamSkip = RETRY_LOOPS
@@ -73,6 +74,8 @@ class PrinterLive(private val feed: PrinterFeedSource) {
     class StreamTry(val gotFrame: Boolean, val result: FeedResult<Unit>?)
 
     companion object {
+        /** What the last stream try came to, for the line under the live camera. */
+        var lastTry: String = ""
         const val PICTURE_MS = 700L
         const val RETRY_LOOPS = 40
         const val REOPEN_MS = 300L

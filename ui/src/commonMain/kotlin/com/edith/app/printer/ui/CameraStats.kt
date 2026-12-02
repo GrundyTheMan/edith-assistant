@@ -20,6 +20,6 @@ object CameraStats {
         val s = startedAt.elapsedNow().inWholeMilliseconds.coerceAtLeast(1) / 1000.0
         fun rate(n: Int) = (n / s * 10).toInt() / 10.0
         val decode = if (shown > 0) decodeMs / shown else 0
-        return "$mode · received ${rate(received)}/s · shown ${rate(shown)}/s · decode $decode ms · ${lastBytes / 1024} KB a picture"
+        return "$mode · received ${rate(received)}/s · shown ${rate(shown)}/s · decode $decode ms · ${lastBytes / 1024} KB a picture\n${com.edith.app.printer.feed.MjpegReader.note} · ${com.edith.app.printer.feed.PrinterLive.lastTry}"
     }
 }
