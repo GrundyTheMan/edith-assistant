@@ -268,9 +268,11 @@ class HomeViewModel(
                 is com.edith.app.printer.feed.PrinterLive.Opened.Ready -> {
                     val id = o.chosen.id
                     local.value = local.value.copy(printerLive = PrinterLiveUi(device.name, o.cameras, com.edith.app.printer.ui.CameraUi(id)))
+                    com.edith.app.printer.ui.CameraStats.reset()
                     live.run(o, o.chosen,
                         onOffline = { why -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, it.camera.frame, it.camera.number, offline = why != null, why = why)) } },
-                    ) { frame -> update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, frame, it.camera.number + 1)) } }
+                        onMode = { com.edith.app.printer.ui.CameraStats.mode = it },
+                    ) { frame -> com.edith.app.printer.ui.CameraStats.received++; com.edith.app.printer.ui.CameraStats.lastBytes = frame.size; update { it.copy(camera = com.edith.app.printer.ui.CameraUi(id, frame, it.camera.number + 1)) } }
                 }
             }
         }

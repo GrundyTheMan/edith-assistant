@@ -67,11 +67,21 @@ import kotlinx.datetime.TimeZone
 @Composable
 internal fun rememberDecoded(key: Any?, bytes: () -> ByteArray?): ImageBitmap? {
     var image by remember { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(key) {
-        val data = bytes() ?: return@LaunchedEffect
-        val decoded = withContext(Dispatchers.Default) { runCatching { decodeImageBitmap(data) }.getOrNull() }
-        if (decoded != null) image = decoded
+    // One worker that always decodes the newest picture waiting. A picture that arrives while one is being decoded no longer cancels it (that threw away every
+    // picture that took longer than the gap to the next, so a fast stream showed almost nothing); it just waits, and older ones are skipped.
+    val waiting = remember { kotlinx.coroutines.channels.Channel<ByteArray>(kotlinx.coroutines.channels.Channel.CONFLATED) }
+    LaunchedEffect(Unit) {
+        for (data in waiting) {
+            val began = kotlin.time.TimeSource.Monotonic.markNow()
+            val decoded = withContext(Dispatchers.Default) { runCatching { decodeImageBitmap(data) }.getOrNull() }
+            if (decoded != null) {
+                image = decoded
+                com.edith.app.printer.ui.CameraStats.shown++
+                com.edith.app.printer.ui.CameraStats.decodeMs += began.elapsedNow().inWholeMilliseconds
+            }
+        }
     }
+    LaunchedEffect(key) { bytes()?.let { waiting.trySend(it) } }
     return image
 }
 
