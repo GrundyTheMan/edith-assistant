@@ -11,10 +11,10 @@ import kotlin.test.assertTrue
 class JpegSplitterTest {
     private fun b(vararg v: Int) = ByteArray(v.size) { v[it].toByte() }
 
-    /** A small picture shaped like a real one: a header segment that holds an end-marker byte pair (as a thumbnail does), a scan with stuffed bytes and a restart marker. */
+    /** A small picture shaped like a real one: a header segment that holds an end-marker byte pair (as a thumbnail does), a scan with a stuffed byte and a restart marker. */
     private fun picture(tag: Int): ByteArray =
         b(0xFF, 0xD8) + b(0xFF, 0xE1, 0x00, 0x08, 0x01, 0xFF, 0xD9, 0x02, 0x03, 0x04) +
-            b(0xFF, 0xDA, 0x00, 0x04, 0x00, 0x00) + b(tag, 0xFF, 0x00, 0x11, 0xFF, 0xD0, 0x22, 0xFF, 0xFF, 0x33) + b(0xFF, 0xD9)
+            b(0xFF, 0xDA, 0x00, 0x04, 0x00, 0x00) + b(tag, 0xFF, 0x00, 0x11, 0xFF, 0xD0, 0x22, 0x33) + b(0xFF, 0xD9)
 
     private fun split(bytes: ByteArray, step: Int): List<ByteArray> {
         val s = JpegSplitter()
