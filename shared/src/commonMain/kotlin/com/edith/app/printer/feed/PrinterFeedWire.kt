@@ -1,5 +1,6 @@
 package com.edith.app.printer.feed
 
+import com.edith.app.jarvis.LenientLong
 import kotlinx.serialization.Serializable
 
 /**
@@ -147,7 +148,7 @@ object Risks {
     val points: List<List<Double>> = emptyList(),
 )
 
-@Serializable data class QueueJob(val id: String = "", val filename: String = "", val title: String = "", val added: Long = 0)
+@Serializable data class QueueJob(val id: String = "", val filename: String = "", val title: String = "", val added: @Serializable(with = LenientLong::class) Long = 0)
 
 @Serializable data class JobQueue(val state: String = "ready", val jobs: List<QueueJob> = emptyList())
 
@@ -232,7 +233,7 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 @Serializable data class PrinterFile(
     val path: String = "",
     val size: Long = 0,
-    val modified: Long = 0,
+    val modified: @Serializable(with = LenientLong::class) Long = 0,
     val title: String = "",
     val kind: String = "other",
     val printedBefore: Boolean = false,
@@ -253,8 +254,8 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val filename: String = "",
     val title: String = "",
     val status: String = "",
-    val start: Long = 0,
-    val end: Long? = null,
+    val start: @Serializable(with = LenientLong::class) Long = 0,
+    val end: @Serializable(with = LenientLong::class) Long? = null,
     val printDuration: Double = 0.0,
     val filamentUsed: Double = 0.0,
     /** How the print ended in the page's words (`completed`, `cancelled`, `failed`, `inProgress`); null from a Jarvis before spec 16.3. */
@@ -273,7 +274,7 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 @Serializable data class HistoryAnswer(val jobs: List<HistoryJob> = emptyList(), val totals: HistoryTotals = HistoryTotals())
 
 /** A line of the printer's console; `seq` numbers the lines so the phone asks only for the new ones. */
-@Serializable data class ConsoleLine(val seq: Long = 0, val time: Long = 0, val text: String = "", val kind: String = "response")
+@Serializable data class ConsoleLine(val seq: Long = 0, val time: @Serializable(with = LenientLong::class) Long = 0, val text: String = "", val kind: String = "response")
 
 @Serializable data class ConsoleAnswer(val lines: List<ConsoleLine> = emptyList(), val seq: Long = 0)
 
@@ -333,7 +334,7 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
     val name: String = "",
     val title: String = "",
     val size: Long = 0,
-    val time: Long = 0,
+    val time: @Serializable(with = LenientLong::class) Long = 0,
     val thumbnail: String? = null,
     val job: RecordingJob? = null,
     val frames: Int? = null,

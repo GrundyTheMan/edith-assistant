@@ -676,3 +676,9 @@ Source: Jarvis spec `jarvis-printer-feed-spec.md` part 15 and parts 6.3 and 6.11
 - **Parity test on this side:** a list of the Printer-page cards and commands in this chunk checked against the fixtures from Jarvis's `printerSample.ts` (part 11.1), so a card or field Jarvis adds shows up as a failing test here too.
 
 **Not on the phone, on purpose:** the printer's address, API key, SSH key and set-up for recordings, and how long Controls stay on (they stay in Jarvis's Settings on the PC).
+
+## Found on the owner's iPhone (2 Dec 2026): History and Maintenance said "Jarvis answered something Edith didn't expect."
+- **Cause:** Moonraker's job, file, console and queue times are seconds with a fraction (`1615764530.600884`). Jarvis multiplied them by 1000 and sent the result unrounded (`1764000000728.9`); the wire types read them as `Long`, and kotlinx.serialization refuses a fraction ("Unexpected symbol '.' in numeric literal"), so the whole answer was dropped. History fails on any job with a fractional time; Maintenance on any lost print in its insights; Files and Console use the same values. The fixtures all used whole numbers, and this was the first time a real printer was read.
+- **Fix, Edith:** `LenientLong` (`jarvis/JarvisWire.kt`) reads a number with a fraction and rounds it to the millisecond; it is on `HistoryJob.start/end`, `PrinterFile.modified`, `ConsoleLine.time`, `QueueJob.added` and `Recording.time`. Tested in `PrinterFeedFractionalTimesTest` (the decoder's own message reproduced before the change).
+- **Fix, Jarvis:** a new `ms()` helper rounds those times to whole milliseconds at the source (Jarvis PR "Printer feed: send Moonraker's times as whole milliseconds"); it takes effect when Jarvis is restarted.
+- Not verified on the phone.
