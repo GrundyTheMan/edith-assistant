@@ -42,7 +42,7 @@ class PrinterLive(private val feed: PrinterFeedSource) {
      * at once. Then the stream; when Jarvis will not give one, or it sends no picture in time, the one-a-second pictures are used for a while and the stream is
      * tried again. [onOffline] says whether the camera is answering (two misses in a row mean no).
      */
-    suspend fun run(opened: Opened.Ready, camera: PrinterCamera, onOffline: (String?) -> Unit, onFrame: suspend (ByteArray) -> Unit) {
+    suspend fun run(opened: Opened.Ready, camera: PrinterCamera, onOffline: (String?) -> Unit, onMode: (String) -> Unit = {}, onFrame: suspend (ByteArray) -> Unit) {
         val routes = opened.routes
         var failures = 0
         var streamSkip = 0
@@ -53,7 +53,7 @@ class PrinterLive(private val feed: PrinterFeedSource) {
             else {
                 val started = TimeSource.Monotonic.markNow()
                 var frames = 0
-                val t = streamOnce(routes, camera.id) { frame -> frames++; failures = 0; onOffline(null); onFrame(frame) }
+                val t = streamOnce(routes, camera.id) { frame -> if (frames == 0) onMode("stream"); frames++; failures = 0; onOffline(null); onFrame(frame) }
                 val ms = started.elapsedNow().inWholeMilliseconds
                 Log.i(LogTag.Home, "Printer camera stream try: $frames pictures in ${ms / 1000} s (${if (ms > 0) frames * 10_000 / ms / 10.0 else 0.0} a second), ended: ${t.result?.let { it::class.simpleName } ?: "cut off"}")
                 if (t.gotFrame) { delay(REOPEN_MS); continue }
@@ -62,7 +62,7 @@ class PrinterLive(private val feed: PrinterFeedSource) {
                 Log.w(LogTag.Home, "Printer camera: no stream, using one picture every $PICTURE_MS ms for the next $RETRY_LOOPS rounds")
             }
             when (val r = routes.snapshot(camera.id)) {
-                is FeedResult.Ok -> { failures = 0; onOffline(null); onFrame(r.value) }
+                is FeedResult.Ok -> { failures = 0; onOffline(null); onMode("pictures"); onFrame(r.value) }
                 else -> { failures++; if (failures >= 2) onOffline(whyNot(r)) }
             }
             delay(PICTURE_MS)

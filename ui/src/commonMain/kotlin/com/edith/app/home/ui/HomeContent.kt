@@ -379,7 +379,12 @@ internal fun PrinterLiveDialog(live: PrinterLiveUi, onChoose: (String) -> Unit, 
             when {
                 live.error != null -> Text(live.error, Modifier.testTag("printer-live-error"))
                 live.cameras.isEmpty() -> Text("Connecting…", Modifier.testTag("camera-connecting"))
-                else -> com.edith.app.printer.ui.cards.CameraCard(com.edith.app.printer.feed.PrinterState(cameras = live.cameras), live.camera, onChoose)
+                else -> Column {
+                    com.edith.app.printer.ui.cards.CameraCard(com.edith.app.printer.feed.PrinterState(cameras = live.cameras), live.camera, onChoose)
+                    var line by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf("") }
+                    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { line = com.edith.app.printer.ui.CameraStats.line(); kotlinx.coroutines.delay(1000) } }
+                    Text(line, style = MaterialTheme.typography.labelSmall, modifier = Modifier.testTag("camera-stats"))
+                }
             }
         },
         confirmButton = { TextButton(onClick = onClose, modifier = Modifier.testTag("printer-live-close")) { Text("Close") } },
