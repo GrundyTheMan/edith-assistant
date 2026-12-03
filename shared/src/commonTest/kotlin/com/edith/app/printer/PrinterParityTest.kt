@@ -23,7 +23,7 @@ class PrinterParityTest {
         data object PcOnly : Way
     }
 
-    /** Jarvis's `printerChannels` as of 29 November 2026 (Jarvis `origin/main` through PR 58), each with how Edith does it. */
+    /** Jarvis's `printerChannels` as of 29 November 2026 (Jarvis `origin/main` through PR 58), plus `watchReviews` (spec 16.10, not built on the Jarvis side yet), each with how Edith does it. */
     private val table: Map<String, Way> = mapOf(
         "config" to Way.Feature("shared entry", "GET /v1/shared"),
         "setConfig" to Way.Card(PrinterCards.TEMPERATURES, "POST /v1/printer/settings"),
@@ -62,6 +62,7 @@ class PrinterParityTest {
         "recordingSsh" to Way.PcOnly,
         "recordingSshKey" to Way.PcOnly,
         "recordingSshTest" to Way.PcOnly,
+        "watchReviews" to Way.Card(PrinterCards.WATCH, "GET /v1/printer/watch/reviews"),
     )
 
     /** Cards Edith has that no single Jarvis channel names: they draw the live state, or are built from several reads. */
@@ -77,11 +78,11 @@ class PrinterParityTest {
     private val jarvisChannels = (
         "arm armState calibration command config console disarm fileDetail files finalPicture forget history macros recordingInfo recordingSsh recordingSshKey recordingSshTest " +
             "recordingVideo recordings saveRecording saveSnapshot setAlerts setCamera setConfig setTracking setWatchSettings snapshot startCamera state stopCamera temperatures test " +
-            "upload visionModels watch watchNow watchView"
+            "upload visionModels watch watchNow watchReviews watchView"
         ).split(' ').toSet()
 
     @Test fun `every channel Jarvis lists is classified in Edith and nothing else is`() {
-        assertEquals(37, jarvisChannels.size)
+        assertEquals(38, jarvisChannels.size)
         assertEquals(jarvisChannels, table.keys)
     }
 

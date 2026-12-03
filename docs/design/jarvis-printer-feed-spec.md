@@ -738,3 +738,29 @@ Differences from the text of this part that Edith found:
 - `finalPicture` is classified in `printerParity.ts` as `GET /v1/printer/pictures/{id}`; the rest of the table is as in 16.1 to 16.6.
 
 **Not verified:** all of this against the real printer and a real phone. The owner's order of checks is in `printer-real-printer-checklist.md`.
+
+## 16.10 Print watch review history (J5g; asked for 2 December 2026, **not built on the Jarvis side yet**)
+
+Edith's Status card shows the watch's last look (16.5). The owner wants the whole history of the watch's looks on the phone, so Edith has a **Print watch** card (`ui/.../cards/WatchCard.kt`, id `watch`) that reads it. The watch itself stays on the PC (`setWatchSettings`, `watchNow`, `watchView`, `visionModels` stay `pc-only`); this route is read-only.
+
+**`GET /v1/printer/watch/reviews`** answers `{ "seq": number, "reviews": WatchReview[] }`, **oldest first**, the last **100** looks, in memory only (`seq` starts from the time in seconds when Jarvis started, like the events', so a restart can lower it; the phone reads the whole list each time and does not use `seq` yet). A `WatchReview` is:
+
+| field | meaning |
+|---|---|
+| `seq` | number, increasing; the same look never changes its `seq` |
+| `at` | ms, when the model was asked (the same clock as `lastLook.at` in 16.5) |
+| `status` | `"ok"`, `"problem"` or `"unsure"` (as `lastLook.status`) |
+| `reason` | the model's words, as `lastLook.reason`; may be empty |
+| `picture` | optional id of the frame the model looked at; the JPEG is `GET /v1/printer/pictures/{id}` (16.4: `image/jpeg`, `no-store`, `404 NOT_FOUND` for an unknown id) |
+| `job` | optional name of the print being watched |
+| `model` | optional name of the vision model that answered |
+
+Rules:
+1. One entry per look, every look (not only problems). The most recent entry's `at`, `status` and `reason` equal `printer.watch.lastLook` of the shared entry.
+2. **Pictures.** Keep the frame of **every** review in the same store as the event pictures, with the same cap of 50 kept pictures *per store*; when the store drops a picture, the review stays and loses only its `picture` field (so Edith shows the words without a thumbnail). Give the watch its own 50 so event pictures (finished, failed) are never pushed out by a long print's looks.
+3. Gate: a phone Jarvis lets see the printer (`printerShare`, like the other reads); no Controls needed. A Jarvis that does not have this route answers `404 NOT_FOUND`, and Edith then says "This Jarvis doesn't keep a history of the watch's looks yet" (not an error).
+4. Unknown fields are ignored on Edith's side, and Edith's `WatchReview` has defaults for every field, so adding fields later is safe.
+5. `docs/plans/printer.md` and `printerParity.ts` on the Jarvis side gain `watchReviews` (Edith's `PrinterParityTest` already lists it: 38 channels).
+6. Tests on the Jarvis side: the list after N looks, the cap of 100, a review whose picture was dropped, the route without sharing, and `lastLook` equal to the newest entry.
+
+**As built on the Edith side (2 December 2026):** `PrinterRoutes.watchReviews()`, `WatchReview` and `WatchReviewsAnswer` (`PrinterFeedWire.kt`), `PrinterCardData.loadWatch` (reads the list when the card opens, then the pictures of the newest four, the rest on a tap), `WatchCard`. Tests: `PrinterWatchDataTest`, `WatchCardTest`, `PrinterParityTest`. **Not verified:** against a real Jarvis (it has no such route yet) or a phone.

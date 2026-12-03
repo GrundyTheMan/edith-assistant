@@ -149,6 +149,9 @@ data class PrinterActions(
     val loadRecordings: () -> Unit = {},
     val saveRecording: (String) -> Unit = {},
     val clearRecordingMessage: () -> Unit = {},
+    /** The Print watch card: read the review history, and read one review's picture (by its id) when it is tapped. */
+    val loadWatch: () -> Unit = {},
+    val loadWatchPicture: (String) -> Unit = {},
     val setHideValues: (Boolean) -> Unit = {},
     val clearConsole: () -> Unit = {},
     val loadFiles: (Boolean) -> Unit = {},

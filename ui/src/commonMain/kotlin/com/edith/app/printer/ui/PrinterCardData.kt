@@ -14,6 +14,7 @@ import com.edith.app.printer.feed.HistoryJob
 import com.edith.app.printer.feed.HistoryTotals
 import com.edith.app.printer.feed.PrinterFile
 import com.edith.app.printer.feed.PrinterFileDetail
+import com.edith.app.printer.feed.PrinterRoutes
 import com.edith.app.printer.feed.PrinterScreenState
 import com.edith.app.printer.feed.PrinterSession
 import com.edith.app.printer.feed.PrinterWords
@@ -124,6 +125,17 @@ data class RecordingsUi(
     val message: String? = null,
 )
 
+/**
+ * The Print watch card (spec 16.10): the looks Jarvis kept, oldest first, and the pictures read so far (by picture id). [notServed] is a Jarvis that does not keep a history yet.
+ */
+data class WatchUi(
+    val reviews: List<com.edith.app.printer.feed.WatchReview>? = null,
+    val loading: Boolean = false,
+    val error: String? = null,
+    val notServed: Boolean = false,
+    val pictures: Map<String, ByteArray> = emptyMap(),
+)
+
 data class CardsUi(
     val chart: List<ChartLine> = emptyList(),
     val chartHidden: Set<String> = emptySet(),
@@ -137,6 +149,7 @@ data class CardsUi(
     val checks: ChecksUi = ChecksUi(),
     val tracking: TrackingUi = TrackingUi(),
     val recordings: RecordingsUi = RecordingsUi(),
+    val watch: WatchUi = WatchUi(),
 )
 
 /**
@@ -171,6 +184,8 @@ class PrinterCardData(
     private var trackingLoaded = false
     private var recordingsLoaded = false
     private var recordingsJob: Job? = null
+    private var watchLoaded = false
+    private var watchJob: Job? = null
     private var downloadJob: Job? = null
     private var wasBusy: Boolean? = null
     private var levelSawBusy = false
@@ -217,6 +232,8 @@ class PrinterCardData(
         checksLoaded = false
         trackingLoaded = false
         recordingsLoaded = false
+        watchLoaded = false
+        watchJob?.cancel(); watchJob = null
         recordingsJob?.cancel(); recordingsJob = null
         downloadJob?.cancel(); downloadJob = null
         _ui.update { it.copy(recordings = it.recordings.copy(downloading = null)) }
@@ -241,6 +258,7 @@ class PrinterCardData(
         PrinterCards.CAMERA -> cameraJob?.isActive != true
         PrinterCards.CALIBRATION -> !calibrationLoaded
         PrinterCards.RECORDINGS -> !recordingsLoaded
+        PrinterCards.WATCH -> !watchLoaded
         PrinterCards.STATUS -> !checksLoaded
         else -> false
     }
@@ -249,6 +267,7 @@ class PrinterCardData(
         when (card) {
             PrinterCards.CALIBRATION -> loadCalibration(force = false)
             PrinterCards.RECORDINGS -> loadRecordings()
+            PrinterCards.WATCH -> loadWatch()
             PrinterCards.STATUS -> loadChecks()
             PrinterCards.TEMPERATURES -> seedChart()
             PrinterCards.HISTORY -> { if (!historyLoaded) loadHistory(start = 0); if (!trackingLoaded) loadTracking() }
@@ -396,6 +415,47 @@ class PrinterCardData(
     var onRecordingReady: ((name: String, bytes: ByteArray) -> Boolean)? = null
 
     /** Lists the recordings, then reads each one's picture and length, one after another (each is a read over SSH on the PC). */
+    /**
+     * Reads the print watch's review history (spec 16.10) and then the pictures of the newest few, one at a time. Nothing here sends anything to the printer.
+     * A Jarvis that does not keep a history answers `404 NOT_FOUND`: that is shown as a plain note, not as an error.
+     */
+    fun loadWatch() {
+        val routes = session.routes() ?: return
+        if (_ui.value.watch.loading) return
+        _ui.update { it.copy(watch = it.watch.copy(loading = true, error = null, notServed = false)) }
+        watchJob?.cancel()
+        watchJob = scope.launch {
+            when (val r = routes.watchReviews()) {
+                is FeedResult.Ok -> {
+                    watchLoaded = true
+                    _ui.update { it.copy(watch = it.watch.copy(reviews = r.value.reviews, loading = false, error = null)) }
+                    for (review in r.value.reviews.asReversed().filter { it.picture != null }.take(WATCH_PICTURES_AT_FIRST)) {
+                        if (!isActive) break
+                        readWatchPicture(routes, review.picture!!)
+                    }
+                }
+                is FeedResult.Err -> {
+                    if (r.code == "NOT_FOUND") { watchLoaded = true; _ui.update { it.copy(watch = it.watch.copy(loading = false, notServed = true)) } }
+                    else _ui.update { it.copy(watch = it.watch.copy(loading = false, error = PrinterWords.forFailure(r))) }
+                }
+                else -> _ui.update { it.copy(watch = it.watch.copy(loading = false, error = PrinterWords.forFailure(r))) }
+            }
+        }
+    }
+
+    /** The owner tapped a review whose picture has not been read yet. */
+    fun loadWatchPicture(id: String) {
+        val routes = session.routes() ?: return
+        if (id in _ui.value.watch.pictures) return
+        scope.launch { readWatchPicture(routes, id) }
+    }
+
+    private suspend fun readWatchPicture(routes: PrinterRoutes, id: String) {
+        if (id in _ui.value.watch.pictures) return
+        val bytes = (routes.picture(id) as? FeedResult.Ok)?.value?.takeIf { it.isNotEmpty() } ?: return   // no picture is not an error worth showing: the row still has its words
+        _ui.update { it.copy(watch = it.watch.copy(pictures = it.watch.pictures + (id to bytes))) }
+    }
+
     fun loadRecordings() {
         val routes = session.routes() ?: return
         if (_ui.value.recordings.loading) return
@@ -745,6 +805,8 @@ class PrinterCardData(
         const val PAGE = 50
         /** How many recordings' pictures are read when the card opens (each is a read over SSH on the PC). */
         const val INFO_AT_ONCE = 8
+        /** How many of the newest print-watch pictures are read when the card opens; the rest on a tap. */
+        const val WATCH_PICTURES_AT_FIRST = 4
         /**
          * The wait between camera pictures (the next one is asked for after the last arrived, so the real rate is a little lower). 700 ms is about
          * 1.4 pictures a second, up from 1 a second. Two limits sit above this: Jarvis keeps a picture for 500 ms (asking more often only gets the

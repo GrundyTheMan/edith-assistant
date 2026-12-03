@@ -493,3 +493,20 @@ val PrintInfo.isActive get() = state == PrinterStates.PRINTING || state == Print
 @Serializable data class WatchLook(val at: Long = 0, val status: String = "", val reason: String = "")
 
 @Serializable data class PrinterWatch(val on: Boolean = false, val model: String? = null, val lastLook: WatchLook? = null)
+
+// --- The print watch's review history (spec 16.10; Jarvis's `WirePrinterWatchReview`) ------------------------------------------
+
+/** One look of the print watch: when ([at], ms), what it decided ([status]: `ok`, `problem` or `unsure`), the model's words, and the picture it looked at ([picture] is an id for `pictures/{id}`; null when none was kept). */
+@Serializable data class WatchReview(
+    val seq: Long = 0,
+    val at: Long = 0,
+    val status: String = "",
+    val reason: String = "",
+    val picture: String? = null,
+    /** The print being watched, when Jarvis knows its name. */
+    val job: String? = null,
+    val model: String? = null,
+)
+
+/** The kept reviews, oldest first, as Jarvis keeps them (the last 100, in memory). [seq] restarts when Jarvis does, as for the events. */
+@Serializable data class WatchReviewsAnswer(val seq: Long = 0, val reviews: List<WatchReview> = emptyList())
