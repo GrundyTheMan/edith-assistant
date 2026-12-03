@@ -79,6 +79,7 @@ Sizes: S under a day, M one to three days, L more. Each package is its own small
 | **B3 Maintenance, costs, outcomes** | `GET /v1/printer/tracking` (intervals, done marks, price per kg, watts, history insights); a write route yes: the owner decided the phone may change prices and marks (section 5) | Maintenance card; History shows how prints ended, the cost and the insights | M + M |
 | **B4 More alert kinds** | add `bed-cool`, `driver`, `watch-problem`, `queue-reminder` to the events list and `GET /v1/printer/history/{id}/picture` (the kept last picture); an Apple-push mapping for them (decided: yes, every kind, see section 5) | notification wording and channel per kind, the picture on the History row and in the notification, Settings switches per kind | M + M |
 | **B5 Print watch (read-only)** | include the watch's state (on, model, last verdict) in the printer's shared entry | a status line on the Status card; turning it on stays on the PC | S + S |
+| **B8 Print watch history (asked 2 December 2026)** | `GET /v1/printer/watch/reviews` (spec 16.10): the last 100 looks with status, reason and the frame | the Print watch card; **needs the Jarvis route (not built yet)**, until then the card says Jarvis keeps no history | S + M |
 | **B6 Queue reminder** | emit the reminder as an event (B4); PC only by default (section 5, decision 2) | show it on the Queue card | S + S |
 | **B7 Chat** | none | `printer_history` and `printer_calibration` read-only tools over the B1 and B3 routes; richer `printer_status` | S |
 

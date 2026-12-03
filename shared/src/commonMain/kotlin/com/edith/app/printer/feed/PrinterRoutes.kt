@@ -26,6 +26,8 @@ interface PrinterRoutes {
     suspend fun events(after: Long?, waitS: Int): FeedResult<EventsAnswer>
     /** A picture Jarvis kept for an event (a finished print, a watch problem): JPEG bytes. Jarvis keeps the last 50. */
     suspend fun picture(id: String): FeedResult<ByteArray> = FeedResult.Unreachable
+    /** The print watch's review history (spec 16.10); a Jarvis before it answers `404 NOT_FOUND`. Each review's picture is read with [picture]. */
+    suspend fun watchReviews(): FeedResult<WatchReviewsAnswer> = FeedResult.Unreachable
     /** The Calibration card's data (spec 16.1). Read on demand: Jarvis refuses it while a print runs unless [force]. */
     suspend fun calibration(force: Boolean = false): FeedResult<CalibrationAnswer> = FeedResult.Unreachable
     /** Jarvis's notes for the Print and Restart buttons (spec 16.2); empty while a print runs. */

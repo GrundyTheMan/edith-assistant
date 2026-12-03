@@ -134,6 +134,8 @@ class PrinterFeedApi(private val api: JarvisApi) : PrinterRoutes {
         return api.getJson(printer("events"), query, EventsAnswer.serializer(), readTimeoutS = (waitS.coerceAtMost(MAX_WAIT_S) + 15).toLong())
     }
 
+    override suspend fun watchReviews(): FeedResult<WatchReviewsAnswer> = api.getJson(printer("watch", "reviews"), emptyMap(), WatchReviewsAnswer.serializer())
+
     override suspend fun picture(id: String): FeedResult<ByteArray> =
         map(api.getBytes(printer("pictures", id))) { it.body }
 

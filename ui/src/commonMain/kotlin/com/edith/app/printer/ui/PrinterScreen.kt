@@ -42,6 +42,7 @@ import com.edith.app.printer.feed.Connections
 import com.edith.app.printer.ui.cards.CalibrationCard
 import com.edith.app.printer.ui.cards.CameraCard
 import com.edith.app.printer.ui.cards.RecordingsCard
+import com.edith.app.printer.ui.cards.WatchCard
 import com.edith.app.printer.ui.cards.ControlsCtx
 import com.edith.app.printer.ui.cards.FirmwareRestartButton
 import com.edith.app.printer.ui.cards.ConsoleCard
@@ -201,6 +202,7 @@ private fun Cards(ui: PrinterUi, is24Hour: Boolean, a: PrinterActions, data: Car
                     PrinterCards.MESH -> state.mesh?.let { MeshCard(it) }
                     PrinterCards.CALIBRATION -> CalibrationCard(data.calibration, a.loadCalibration, ctx)
                     PrinterCards.RECORDINGS -> RecordingsCard(data.recordings, ui.now, ui.zone, a.loadRecordings, a.saveRecording, a.clearRecordingMessage)
+                    PrinterCards.WATCH -> WatchCard(data.watch, ui.watch, ui.now, ui.zone, a.loadWatch, a.loadWatchPicture)
                     PrinterCards.SYSTEM -> SystemCard(state, ctx)
                     else -> Unit
                 }
@@ -228,6 +230,7 @@ private fun title(id: String) = when (id) {
     PrinterCards.MAINTENANCE -> "Maintenance"
     PrinterCards.MACROS -> "Macros"
     PrinterCards.RECORDINGS -> "Recordings"
+    PrinterCards.WATCH -> "Print watch"
     else -> id.replaceFirstChar { it.uppercase() }
 }
 
@@ -262,7 +265,7 @@ fun PrinterViewModel.pageActions(back: () -> Unit, openPairing: () -> Unit, pick
     pickUpload = pickUpload, sendUpload = data::sendUpload, cancelUpload = data::cancelUpload, clearUpload = data::clearUpload,
     back = back, tryAgain = ::tryAgain, openPairing = openPairing, toggleCard = ::toggleCard, setCardOrder = ::setCardOrder, dismissAlert = ::dismissAlert,
     cardVisible = data::visible, toggleSeries = data::toggleSeries, moreHistory = data::moreHistory, showHistoryPicture = data::showHistoryPicture, closeHistoryPicture = data::closeHistoryPicture,loadCalibration = data::loadCalibration, markMaintenanceDone = data::markMaintenanceDone, saveCosts = data::saveCosts, saveIntervals = data::saveIntervals, clearTrackingError = data::clearTrackingError, setHideValues = data::setHideValues,
-    loadRecordings = data::loadRecordings, saveRecording = data::saveRecording, clearRecordingMessage = data::clearRecordingMessage,
+    loadRecordings = data::loadRecordings, saveRecording = data::saveRecording, clearRecordingMessage = data::clearRecordingMessage, loadWatch = data::loadWatch, loadWatchPicture = data::loadWatchPicture,
     clearConsole = data::clearConsole, loadFiles = data::loadFiles, setFileQuery = data::setFileQuery, setPrintedOnly = data::setPrintedOnly,
     openFile = data::openFile, closeFile = data::closeFile, chooseCamera = data::chooseCamera,
     setMacroQuery = data::setMacroQuery, setHiddenMacros = data::setHiddenMacros, rememberConsoleLine = data::rememberConsoleLine, savePresets = data::savePresets, clearPresetsError = data::clearPresetsError,

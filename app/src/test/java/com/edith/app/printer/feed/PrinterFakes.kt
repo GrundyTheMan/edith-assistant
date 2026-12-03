@@ -79,6 +79,8 @@ internal class FakePrinterRoutes : PrinterRoutes {
     val recordingInfoPaths = mutableListOf<String>()
     val recordingVideoPaths = mutableListOf<String>()
     override suspend fun recordings() = recordingsAnswer
+    var watchReviewsAnswer: FeedResult<WatchReviewsAnswer> = FeedResult.Ok(WatchReviewsAnswer())
+    override suspend fun watchReviews() = watchReviewsAnswer
     override suspend fun recordingInfo(path: String): FeedResult<RecordingInfo> { recordingInfoPaths += path; return recordingInfoAnswer(path) }
     override suspend fun recordingVideo(path: String): FeedResult<ByteArray> { recordingVideoPaths += path; return recordingVideoAnswer(path) }
     var checksAnswer: FeedResult<ChecksAnswer> = FeedResult.Ok(ChecksAnswer())
