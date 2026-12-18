@@ -1,6 +1,8 @@
 package com.edith.app.ui
 
 import com.edith.app.alerts.push.PushSeam
+import com.edith.app.alerts.push.PushTarget
+import com.edith.app.alerts.push.pushTarget
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -40,8 +42,21 @@ object ApplePush : PushSeam {
     /** Counts taps on a printer push (plan A4); the screen opens the Printer page each time it changes. */
     val printerTapped: StateFlow<Int> get() = _printerTapped
 
-    /** Swift: the owner tapped a push; [kind] is the `kind` of its `edith` payload (`printer:finished`, `ring:doorbell`), empty when it has none. */
-    fun onTapped(kind: String) {
-        if (kind.startsWith("printer:")) _printerTapped.value += 1 else _tapped.value += 1
+    private val _codeTapped = MutableStateFlow(0)
+
+    /** Counts taps on a Code push (C77); the screen opens the Code page each time it changes. */
+    val codeTapped: StateFlow<Int> get() = _codeTapped
+
+    /** The session the last Code push tap named, or null: the screen opens that session when [codeTapped] changes. */
+    private val _codeSession = MutableStateFlow<String?>(null)
+    val codeSession: StateFlow<String?> get() = _codeSession
+
+    /** Swift: the owner tapped a push; [kind] is the `kind` of its `edith` payload (`printer:finished`, `code:approval`, `ring:doorbell`) and [session] its `session` (a Code push names the session), empty when it has none. */
+    fun onTapped(kind: String, session: String? = null) {
+        when (val target = pushTarget(kind, session)) {
+            is PushTarget.Printer -> _printerTapped.value += 1
+            is PushTarget.Code -> { _codeSession.value = target.session; _codeTapped.value += 1 }
+            is PushTarget.Clips -> _tapped.value += 1
+        }
     }
 }

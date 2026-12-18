@@ -46,7 +46,7 @@ class CodeWireTest {
         assertEquals("weird", a.messages.single().tool?.status)
     }
 
-    @Test fun `an approval and a question are read, with and without a diff or options`() {
+    @Test fun `an approval and a question are read with and without a diff or options`() {
         val a = live("""{"epoch":1,"rev":1,"sessionId":"s","waiting":{"kind":"approval","id":"a1","approval":"edit","tool":"edit_file","summary":"a.ts","diff":"-a\n+b"}}""")
         assertEquals("-a\n+b", a.waiting?.diff)
         val q = live("""{"epoch":1,"rev":1,"sessionId":"s","waiting":{"kind":"question","id":"q1","question":"Which?"}}""")
@@ -72,7 +72,7 @@ class CodeWireTest {
         assertFalse(CodeApprovals.needsConfirm(CodeApprovals.PLAN))
     }
 
-    @Test fun `a phone may drive only while allowed, armed and in time`() {
+    @Test fun `a phone may drive only while allowed and armed and in time`() {
         val on = CodeControlState(allowed = true, armed = true, until = 10_000_000L)
         assertTrue(on.canDrive(9_000_000L))
         assertFalse(on.canDrive(10_000_000L)) // the time ran out

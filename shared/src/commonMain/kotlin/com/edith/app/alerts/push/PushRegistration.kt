@@ -1,6 +1,7 @@
 package com.edith.app.alerts.push
 
 import com.edith.app.alerts.AlertChoices
+import com.edith.app.alerts.CodeAlertKind
 import com.edith.app.alerts.PrinterAlertKind
 import com.edith.app.jarvis.FeedResult
 import com.edith.app.jarvis.JarvisApi
@@ -89,6 +90,8 @@ class PushRegistration(
     private val scope: CoroutineScope,
     /** The printer alerts that are on; they are registered as `printer:<kind>` (spec 16.6). */
     private val printerKinds: Flow<Set<PrinterAlertKind>> = kotlinx.coroutines.flow.flowOf(emptySet()),
+    /** The Code alerts that are on (C77); they are registered as `code:<kind>`. An approval and a question are on by default. */
+    private val codeKinds: Flow<Set<CodeAlertKind>> = kotlinx.coroutines.flow.flowOf(CodeAlertKind.defaults),
 ) {
     private val _state = MutableStateFlow<PushState>(PushState.Off)
     val state: StateFlow<PushState> = _state.asStateFlow()
@@ -101,7 +104,7 @@ class PushRegistration(
         if (started) return
         started = true
         scope.launch {
-            val all = combine(choices, printerKinds) { c, pr -> (kinds(c) + pr.map { it.pushKind }).sorted() }
+            val all = combine(choices, printerKinds, codeKinds) { c, pr, co -> (kinds(c) + pr.map { it.pushKind } + co.map { it.pushKind }).sorted() }
             combine(enabled, all, paired, seam.token, seam.denied) { on, k, p, t, d -> Inputs(on, k, p, t, d) }
                 .distinctUntilChanged()
                 .collect { sync(it) }

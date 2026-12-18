@@ -7,9 +7,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
 /** C77: the long poll keeps the screen showing the live session, and a command is sent once with a fresh id. */
@@ -43,7 +43,7 @@ class CodeSessionTest {
         assertEquals("s1", view.sessionId)
     }
 
-    @Test fun `the next poll carries the revision the phone holds, and asks to be held`() = runTest {
+    @Test fun `the next poll carries the revision the phone holds and asks to be held`() = runTest {
         val rig = rig()
         rig.routes.statusAnswer = FeedResult.Ok(CodeStatusAnswer(epoch = 1, rev = 1))
         rig.routes.sayLive(live(4, 0, "hello", reset = true))
@@ -110,7 +110,7 @@ class CodeSessionTest {
 
     private fun err(code: String, status: Int = 409) = FeedResult.Err(status, code, code, "")
 
-    @Test fun `a retry after a lost reply carries the same request id, and the next command a new one`() = runTest {
+    @Test fun `a retry after a lost reply carries the same request id and the next command a new one`() = runTest {
         val rig = rig()
         runCurrent()
         rig.routes.commandAnswers.add(FeedResult.Unreachable)
@@ -135,7 +135,7 @@ class CodeSessionTest {
         assertTrue(ids[0] != ids[1])
     }
 
-    @Test fun `a refused command does not keep its id (the owner may try again on purpose)`() = runTest {
+    @Test fun `a refused command does not keep its id since the owner may try again on purpose`() = runTest {
         val rig = rig()
         runCurrent()
         rig.routes.commandAnswers.add(err("CODE_NOT_ARMED", 403))
@@ -145,7 +145,7 @@ class CodeSessionTest {
         assertTrue(ids[0] != ids[1])
     }
 
-    @Test fun `the poll sends the index after the last message as have, even when the session is long`() = runTest {
+    @Test fun `the poll sends the index after the last message as have even when the session is long`() = runTest {
         val rig = rig()
         rig.routes.sayLive(CodeLiveAnswer(epoch = 1, rev = 1, reset = true, from = 40, sessionId = "s1", total = 100, messages = (40..99).map { WireMessage(it, CodeRoles.ASSISTANT, "m$it") }))
         runCurrent()
@@ -158,7 +158,7 @@ class CodeSessionTest {
         assertEquals(101, rig.routes.asks[2].have)
     }
 
-    @Test fun `control is read when the screen attaches, and reaches the view`() = runTest {
+    @Test fun `control is read when the screen attaches and reaches the view`() = runTest {
         val rig = rig { it.statusAnswer = FeedResult.Ok(CodeStatusAnswer(control = CodeControlState(allowed = true, armed = true, until = 5_000_000_000_000L))) }
         rig.routes.sayLive(live(1, 0, "hi", reset = true))
         runCurrent()
@@ -178,7 +178,7 @@ class CodeSessionTest {
         assertTrue(state.control.allowed)
     }
 
-    @Test fun `control is read again about every minute, not on every poll`() = runTest {
+    @Test fun `control is read again about every minute not on every poll`() = runTest {
         val rig = rig()
         val first = rig.routes.statusCalls
         rig.routes.sayLive(live(1, 0, "a", reset = true)); runCurrent()
@@ -246,7 +246,7 @@ class CodeSessionTest {
         assertEquals(false, (rig.session.state.value as CodeScreenState.Live).view.stale)
     }
 
-    @Test fun `arming reads control, and a refusal because control is off is said in words`() = runTest {
+    @Test fun `arming reads control and a refusal because control is off is said in words`() = runTest {
         val rig = rig()
         runCurrent()
         rig.routes.statusAnswer = FeedResult.Ok(CodeStatusAnswer(control = CodeControlState(allowed = true, armed = true, until = 9_000_000_000_000L)))

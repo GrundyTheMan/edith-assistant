@@ -42,6 +42,8 @@ fun IosAlertSettings(home: Home, prefs: AlertPrefs, push: com.edith.app.alerts.p
         alerting.forEach { service -> ServiceAlerts(service, choices, prefs) { block -> scope.launch { block() } } }
         val printerOn by prefs.printerKinds.collectAsState(initial = emptySet())
         com.edith.app.alerts.ui.PrinterAlertSwitches(printerOn, { kind, on -> scope.launch { prefs.setPrinter(kind, on) } })
+        val codeOn by prefs.codeKinds.collectAsState(initial = com.edith.app.alerts.CodeAlertKind.defaults)
+        com.edith.app.alerts.ui.CodeAlertSwitches(codeOn, { kind, on -> scope.launch { prefs.setCode(kind, on) } })
         if (push != null) ClosedPushRow(push, prefs) { block -> scope.launch { block() } }
     }
 }

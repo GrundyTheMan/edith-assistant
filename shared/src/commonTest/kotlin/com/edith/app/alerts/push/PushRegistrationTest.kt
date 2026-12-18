@@ -39,7 +39,8 @@ class PushRegistrationTest {
         val choices = MutableStateFlow(AlertChoices(setOf("ring:Doorbell", "blink:Motion")))
         val paired = MutableStateFlow(true)
         val printer = MutableStateFlow<Set<com.edith.app.alerts.PrinterAlertKind>>(emptySet())
-        val registration = PushRegistration(seam, feed, enabled, choices, paired, env = "production", bundleId = "com.example.app", scope = scope, printerKinds = printer)
+        val code = MutableStateFlow<Set<com.edith.app.alerts.CodeAlertKind>>(emptySet())
+        val registration = PushRegistration(seam, feed, enabled, choices, paired, env = "production", bundleId = "com.example.app", scope = scope, printerKinds = printer, codeKinds = code)
             .also { it.run() }
     }
 
@@ -134,6 +135,24 @@ class PushRegistrationTest {
         assertEquals(PushState.NoKinds, r.registration.state.value)
         r.printer.value = setOf(com.edith.app.alerts.PrinterAlertKind.Failed)
         assertEquals(listOf("printer:failed"), r.feed.registered.last().kinds)
+        assertEquals(PushState.Registered, r.registration.state.value)
+    }
+
+    @Test fun codeKindsAreRegisteredAsCodeColonKindNextToTheCameraAndPrinterOnes() = runTest {
+        val r = rig()
+        r.seam.token.value = "abcd1234"
+        r.printer.value = setOf(com.edith.app.alerts.PrinterAlertKind.Finished)
+        r.code.value = setOf(com.edith.app.alerts.CodeAlertKind.Approval, com.edith.app.alerts.CodeAlertKind.Failed)
+        assertEquals(listOf("blink:motion", "code:approval", "code:failed", "printer:finished", "ring:doorbell"), r.feed.registered.last().kinds)
+    }
+
+    @Test fun aCodeAlertAloneIsEnoughToRegister() = runTest {
+        val r = rig()
+        r.choices.value = AlertChoices()
+        r.seam.token.value = "abcd1234"
+        assertEquals(PushState.NoKinds, r.registration.state.value)
+        r.code.value = setOf(com.edith.app.alerts.CodeAlertKind.Question)
+        assertEquals(listOf("code:question"), r.feed.registered.last().kinds)
         assertEquals(PushState.Registered, r.registration.state.value)
     }
 

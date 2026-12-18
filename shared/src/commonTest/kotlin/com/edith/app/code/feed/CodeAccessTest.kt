@@ -20,7 +20,7 @@ class CodeAccessTest {
         assertEquals(CodeAccess.NotShared, access(Outcome.Success(SharedCode(shared = false, control = true))))
     }
 
-    @Test fun `a shared code part is ready, with whether this phone may drive`() {
+    @Test fun `a shared code part is ready with whether this phone may drive`() {
         val a = access(Outcome.Success(SharedCode(shared = true, control = true))) as CodeAccess.Ready
         assertTrue(a.shared.control)
         assertEquals(false, (access(Outcome.Success(SharedCode(shared = true, control = false))) as CodeAccess.Ready).shared.control)
@@ -32,7 +32,7 @@ class CodeAccessTest {
         assertEquals(CodeWords.UNAUTHORIZED, a.why)
     }
 
-    @Test fun `an unreachable Jarvis is away, not removed`() {
+    @Test fun `an unreachable Jarvis is away not removed`() {
         val a = access(Outcome.Failure(AppError.ToolFailed("jarvis", "timeout"))) as CodeAccess.Away
         assertEquals(false, a.removed)
         assertEquals(CodeWords.UNREACHABLE, a.why)

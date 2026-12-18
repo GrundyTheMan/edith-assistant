@@ -32,7 +32,7 @@ class HeldMessagesTest {
         assertEquals(null, after.sessionId)
     }
 
-    @Test fun `a streaming reply grows, and the answer's copy of the last message replaces it`() {
+    @Test fun `a streaming reply grows and the answer's copy of the last message replaces it`() {
         val start = HeldMessages.merge(HeldMessages.Held.Empty, answer(reset = true, from = 0, messages = listOf(msg(0, "Hel"), msg(1, "done"))))
         // Jarvis answers from `have - 1`: it repeats message 1, now longer, and adds message 2.
         val grown = HeldMessages.merge(start, answer(from = 1, messages = listOf(msg(1, "done and a half"), msg(2))))
@@ -55,7 +55,7 @@ class HeldMessagesTest {
         assertEquals(listOf(5), second.messages.map { it.index })
     }
 
-    @Test fun `a rewound session (more held than there are) replaces what is held`() {
+    @Test fun `a rewound session with more held than there are replaces what is held`() {
         val held = HeldMessages.merge(HeldMessages.Held.Empty, answer(reset = true, messages = List(10) { msg(it) }))
         assertEquals(10, held.messages.size)
         // Jarvis rewound the session to three messages: the phone's tail is past the end.
@@ -93,7 +93,7 @@ class HeldMessagesTest {
 
     // ---- A long session: Jarvis holds only the last 60 messages, so what the phone holds starts above index 0 ----
 
-    @Test fun `a long session is held by index, and have is the index after the last message, not the count`() {
+    @Test fun `a long session is held by index and have is the index after the last message not the count`() {
         val held = HeldMessages.merge(HeldMessages.Held.Empty, answer(reset = true, from = 40, total = 100, messages = (40..99).map { msg(it) }))
         assertEquals(60, held.messages.size)
         assertEquals(100, held.have)
@@ -123,7 +123,7 @@ class HeldMessagesTest {
         assertEquals(0, HeldMessages.Held.Empty.have)
     }
 
-    @Test fun `a message without an index is dropped, and messages are put in order`() {
+    @Test fun `a message without an index is dropped and messages are put in order`() {
         val held = HeldMessages.merge(HeldMessages.Held.Empty, answer(reset = true, messages = listOf(msg(2), WireMessage(role = CodeRoles.USER, text = "no index"), msg(1))))
         assertEquals(listOf(1, 2), held.messages.map { it.index })
     }

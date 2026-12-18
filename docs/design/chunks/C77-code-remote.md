@@ -34,6 +34,9 @@ is what the long poll needs.
 - **W6 — The screen** (`ui/.../code/ui/`: `CodeContent`, `CodeMessages`, `CodeSessionsPane`, `CodeViewModel`; the Android wrapper, the Settings entry and the route). Built:
   the live session, approvals (a **second tap** for a command, an extension or the web), questions (choices, or typed text), the message box and Stop (only while
   control is on), **arming with a question first** and "N min left", the **sessions list**, reading a saved session with **Load older**, and **Open on PC**.
+- **W7 — The iPhone shell** (`IosContainer` with a `CodeFeed` and `CodeSession`, `IosCodeScreen`, the entry in `MainViewController`; the Settings entry and section
+  move to `:ui` so both platforms share one implementation). Built.
+- **W8 — Push for a closed app** (`CodeAlertKind`, the iOS Settings switches, `PushRegistration`'s code kinds, `pushTarget`, `PushBridge` passing `edith.session`). Built.
 
 ## Rules that bite
 
@@ -57,8 +60,19 @@ is what the long poll needs.
 ## Tests
 
 - `shared/src/commonTest/.../code/feed/` (63): `HeldMessagesTest`, `CodeCommandTest`, `CodeSessionTest`, `CodeWireTest`, `CodeAccessTest`, with `CodeFakes.kt`.
-- `app/src/test/.../code/` (18): `CodeViewModelTest` (the draft, the second tap, arming, the sessions list), with a copy of the fakes (as the printer does).
+- `shared/src/commonTest/.../alerts/` (9 more): `CodeAlertsTest` (3 — the four kinds in the form Jarvis registers them, and that an approval and a question are on
+  until switched off) and `PushTapTest` (4 — the tap routing as a pure function); `PushRegistrationTest` gained 2 (the `code:` kinds register next to the camera
+  and printer ones, and a code alert alone is enough to register).
+- `app/src/test/.../code/` (24): `CodeViewModelTest` (the draft, the second tap, arming, the sessions list, and the push tap opening a named session — including a
+  cold start, where the tap arrives before the screen has its first answer, a tap that is forgotten when the screen leaves or when there is no Jarvis to ask, and a refusal for
+  want of control), with a copy of the fakes (as the printer does).
+- `ui/src/commonTest/.../alerts/ui/CodeAlertViewsTest` (2): the Code alert switches (now in `:ui`, shared by iPhone Settings), with the defaults on and each switch's report.
 - `ui/src/commonTest/.../code/ui/CodeContentTest` (35): what the screen shows and each tap, on the desktop (and the iPhone simulator).
+
+C77 total: **128 tests**. The iOS test compile needed three fixes to these files — they would have failed the `shared-ios.yml` CI job (`iosSimulatorArm64Test`),
+which this branch had never run: `CodeSessionTest` imported `org.junit` (JVM-only; now `kotlin.test`); about 30 test names across seven files carried a comma or
+parentheses, which Kotlin/Native rejects ("Name contains illegal characters"); and a `kotlin.assert` with a message needs an `ExperimentalNativeApi` opt-in on
+native.
 
 `CodeFakes`' `live` is a `Channel` and **suspends when empty**, which is what Jarvis does when it holds a poll open. Without that the session's loop spins —
 answering instantly forever — and no test can say what the screen shows. The printer's `FakePrinterRoutes` does the same, for the same reason.
@@ -68,9 +82,16 @@ answering instantly forever — and no test can say what the screen shows. The p
 ## As built
 
 - K2.4 turned out to be **already merged**: the Jarvis client, pairing and printer logic are in `shared/` on Ktor. Nothing had to be pulled forward.
-- The Code screen lives in `:ui` (Compose Multiplatform), so the iPhone can show it. **Not done: the iPhone shell does not open it yet** (no entry in
-  `MainViewController`, no `IosCodeScreen`); that needs a build on a Mac, which this chunk did not have.
-- The Settings entry appears only when Jarvis shares Code sessions with this phone (`CodeEntryViewModel`).
-- **Not built: push (spec 3.7).** Jarvis sends the four `code:` kinds (and keeps the PC's Code page reporting for them), but no app registers with APNs for them
-  yet, so a closed app still gets no alert. That is a separate piece of work.
-- **Not verified by running the app:** the screens were checked by Compose tests on the desktop and by a build, not on a phone against a real Jarvis.
+- The Code screen lives in `:ui` (Compose Multiplatform), so the iPhone can show it. **The iPhone shell is built**: `IosContainer` holds a `CodeFeed` and a
+  `CodeSession` like the printer's; `IosCodeScreen` wraps the shared `CodeContent` with attach/detach; and `MainViewController` opens it two ways — from Settings
+  (the shared `CodeSection`, now in `:ui` so both platforms use one implementation) and from a push tap.
+- The Settings entry appears only when Jarvis shares Code sessions with this phone (`CodeEntryViewModel`), on both platforms.
+- **Push (spec 3.7) is built.** `CodeAlertKind` is the four kinds Jarvis sends; there is a switch per kind in Settings — **iOS only**, because Android has no push
+  registration at all and a switch there would be a dead setting — with approval and question on by default (DataStore key `alerts_code_on`; an absent key means
+  untouched, so the defaults hold until the owner switches, and the first toggle writes the whole set so "all off" sticks). `PushRegistration` combines the camera,
+  printer and code kinds into one registration. A tap routes through the pure `pushTarget()`: `code:` opens the Code screen — on the named session when
+  `edith.session` is present, and queued until the screen has its first answer if the app was cold — `printer:` opens the printer, anything else the Clips.
+  `PushBridge` passes `edith.session` through.
+- **Not verified by running the app:** the screens were checked by Compose tests on the desktop and by a build, not on a phone against a real Jarvis. Nothing has
+  run on an iPhone (no Mac for the full Xcode build; the Kotlin side is compile-checked for `iosSimulatorArm64` and CI runs its tests), and no APNs delivery has
+  been seen. The four kinds, the tap routing, and the keyboard, scrolling and long sessions on a real phone are all still to be checked on a device.

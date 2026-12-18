@@ -50,12 +50,12 @@ class CodeViewModelTest {
 
     private class Rig(val routes: FakeCodeRoutes, val session: CodeSession, val vm: CodeViewModel)
 
-    private fun TestScope.rig(configure: (FakeCodeRoutes) -> Unit = {}): Rig {
+    private fun TestScope.rig(attach: Boolean = true, configure: (FakeCodeRoutes) -> Unit = {}): Rig {
         val routes = FakeCodeRoutes()
         configure(routes)
         val session = CodeSession(FakeCodeFeed(CodeAccess.Ready(routes, SharedCode(shared = true, control = true))), clock, backgroundScope as CoroutineScope)
         val vm = CodeViewModel(session)
-        vm.attach(); runCurrent()
+        if (attach) { vm.attach(); runCurrent() }
         return Rig(routes, session, vm)
     }
 
@@ -243,6 +243,59 @@ class CodeViewModelTest {
         r.vm.openOnPc("a"); runCurrent()
         assertNotNull(r.vm.ui.value.browsing)
         assertEquals(CodeWords.BUSY, r.vm.ui.value.message)
+    }
+
+    // ---- A push tap (C77 part 4) ----
+
+    @Test fun `a tap on a push opens the session it names when another is live`() = runTest {
+        val r = rig()
+        r.routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        r.vm.openSession("s2"); runCurrent()
+        assertEquals(CodeCommand.Open("s2"), r.routes.commands.single().first)
+    }
+
+    @Test fun `a tap on the live session itself, or on nothing, sends nothing`() = runTest {
+        val r = rig()
+        r.routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        r.vm.openSession("s1"); r.vm.openSession(""); runCurrent()
+        assertTrue(r.routes.commands.isEmpty())
+    }
+
+    @Test fun `a tap that was waiting is forgotten when the screen leaves`() = runTest {
+        val r = rig(attach = false)
+        r.vm.openSession("s9"); r.vm.attach(); runCurrent()
+        r.vm.detach(); r.vm.attach(); runCurrent()
+        r.routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        assertTrue(r.routes.commands.isEmpty())
+    }
+
+    @Test fun `a tap with no Jarvis to ask is dropped, not kept for a later one`() = runTest {
+        val session = CodeSession(FakeCodeFeed(CodeAccess.NotShared), clock, backgroundScope as CoroutineScope)
+        val vm = CodeViewModel(session)
+        vm.openSession("s9"); vm.attach(); runCurrent()
+        assertEquals(CodeScreenState.NotShared, vm.ui.value.screen)
+        val routes = FakeCodeRoutes()
+        val later = CodeSession(FakeCodeFeed(CodeAccess.Ready(routes, SharedCode(shared = true, control = true))), clock, backgroundScope as CoroutineScope)
+        val vm2 = CodeViewModel(later)
+        vm2.attach(); routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        assertTrue(routes.commands.isEmpty())
+    }
+
+    @Test fun `a tap on another session without control says why and changes nothing`() = runTest {
+        val r = rig { it.commandAnswers.add(err("CODE_NOT_ARMED")) }
+        r.routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        r.vm.openSession("s2"); runCurrent()
+        assertEquals(CodeWords.NOT_ARMED, r.vm.ui.value.message)
+        assertEquals("s1", (r.vm.ui.value.screen as CodeScreenState.Live).view.sessionId)
+    }
+
+    @Test fun `a tap before Jarvis has answered waits for the first answer, then opens the session it names`() = runTest {
+        val r = rig(attach = false)   // a cold launch: the tap arrives while the first live poll is still open
+        r.vm.openSession("s9"); runCurrent()
+        assertTrue(r.routes.commands.isEmpty())
+        r.vm.attach(); runCurrent()
+        r.routes.sayLive(live(1, messages = listOf(msg(0)))); runCurrent()
+        assertEquals(CodeCommand.Open("s9"), r.routes.commands.single().first)
     }
 
     // ---- What the screen shows of control ----

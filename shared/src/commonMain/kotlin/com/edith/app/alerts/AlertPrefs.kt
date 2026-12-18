@@ -26,6 +26,10 @@ interface AlertPrefs {
     /** The printer alerts that are on (A4). All off until switched on. */
     val printerKinds: Flow<Set<PrinterAlertKind>> get() = kotlinx.coroutines.flow.flowOf(emptySet())
     suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) {}
+
+    /** The Code alerts that are on (C77, Remote Control). Unlike the others, an approval and a question are on by default: they wait for an answer now. */
+    val codeKinds: Flow<Set<CodeAlertKind>> get() = kotlinx.coroutines.flow.flowOf(CodeAlertKind.defaults)
+    suspend fun setCode(kind: CodeAlertKind, on: Boolean) {}
 }
 
 /** Kept in the settings DataStore. */
@@ -37,6 +41,15 @@ class DataStoreAlertPrefs(private val store: DataStore<Preferences>) : AlertPref
     override val printerKinds: Flow<Set<PrinterAlertKind>> = store.data.map { p -> p[PRINTER_ON].orEmpty().mapNotNull { PrinterAlertKind.of(it) }.toSet() }
     override suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) {
         store.edit { p -> p[PRINTER_ON] = if (on) p[PRINTER_ON].orEmpty() + kind.wire else p[PRINTER_ON].orEmpty() - kind.wire }
+    }
+
+    // An absent key means the owner has not touched these: the defaults (an approval and a question on). The first switch writes the whole set.
+    override val codeKinds: Flow<Set<CodeAlertKind>> = store.data.map { p -> (p[CODE_ON] ?: CodeAlertKind.defaults.map { it.wire }.toSet()).mapNotNull { CodeAlertKind.of(it) }.toSet() }
+    override suspend fun setCode(kind: CodeAlertKind, on: Boolean) {
+        store.edit { p ->
+            val now = p[CODE_ON] ?: CodeAlertKind.defaults.map { it.wire }.toSet()
+            p[CODE_ON] = if (on) now + kind.wire else now - kind.wire
+        }
     }
 
     override suspend fun markOpened(atMs: Long) {
@@ -56,6 +69,7 @@ class DataStoreAlertPrefs(private val store: DataStore<Preferences>) : AlertPref
         val ON = stringSetPreferencesKey("alerts_on")
         val OPENED = longPreferencesKey("alerts_last_opened")
         val PRINTER_ON = stringSetPreferencesKey("alerts_printer_on")
+        val CODE_ON = stringSetPreferencesKey("alerts_code_on")
         val CLOSED_PUSH = androidx.datastore.preferences.core.booleanPreferencesKey("alerts_closed_push")
     }
 }
@@ -69,6 +83,9 @@ class MemoryAlertPrefs(initial: AlertChoices = AlertChoices()) : AlertPrefs {
     private val printer = MutableStateFlow<Set<PrinterAlertKind>>(emptySet())
     override val printerKinds: Flow<Set<PrinterAlertKind>> = printer.asStateFlow()
     override suspend fun setPrinter(kind: PrinterAlertKind, on: Boolean) { printer.value = if (on) printer.value + kind else printer.value - kind }
+    private val code = MutableStateFlow(CodeAlertKind.defaults)
+    override val codeKinds: Flow<Set<CodeAlertKind>> = code.asStateFlow()
+    override suspend fun setCode(kind: CodeAlertKind, on: Boolean) { code.value = if (on) code.value + kind else code.value - kind }
     override val lastOpened: Flow<Long?> = opened.asStateFlow()
     override suspend fun markOpened(atMs: Long) { opened.value = atMs }
 

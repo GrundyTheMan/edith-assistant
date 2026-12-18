@@ -52,9 +52,10 @@ final class PushBridge: NSObject, UIApplicationDelegate, UNUserNotificationCente
     }
 
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
-        // The `edith` payload says what the push was about (`printer:finished`, `ring:doorbell`); a printer push opens the Printer page, the rest the clips.
+        // The `edith` payload says what the push was about (`printer:finished`, `code:approval`, `ring:doorbell`) and, for a Code push,
+        // which session (`session`); Kotlin routes the tap (ApplePush.onTapped -> pushTarget).
         let edith = response.notification.request.content.userInfo["edith"] as? [String: Any]
-        ApplePush.shared.onTapped(kind: (edith?["kind"] as? String) ?? "")
+        ApplePush.shared.onTapped(kind: (edith?["kind"] as? String) ?? "", session: edith?["session"] as? String)
         completionHandler()
     }
 }

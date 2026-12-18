@@ -26,6 +26,7 @@ import com.edith.app.settings.SettingsRepository
 import com.edith.app.settings.SettingsViewModel
 import com.edith.app.ui.settings.AttachmentSettingsSection
 import com.edith.app.ui.settings.AttachmentSettingsViewModel
+import com.edith.app.ui.settings.CodeSection
 import com.edith.app.ui.settings.SettingsContent
 import com.edith.app.ui.settings.WebSearchSection
 import com.edith.app.ui.settings.WebSearchSettingsViewModel
@@ -49,12 +50,19 @@ fun IosSettingsScreen(
     alertPrefs: com.edith.app.alerts.AlertPrefs,
     /** Keeps Jarvis told of the push address (alerts while closed); null: no such row. */
     push: com.edith.app.alerts.push.PushRegistration? = null,
+    /** The Code entry (C77, Remote Control): asked whether Jarvis shares Code sessions; the row appears only when it does. */
+    codeEntry: com.edith.app.ui.settings.CodeEntryViewModel,
+    /** Opens the Code screen (C77, Remote Control). */
+    openCode: () -> Unit,
     edithVersion: String,
     openEngineCheck: () -> Unit,
     /** The last crash report, if there is one (D58); Settings → About shows "View last crash report". */
     crashReport: String? = null,
 ) {
     val state by settingsVm.state.collectAsStateWithLifecycle()
+    val codeShared by codeEntry.shared.collectAsStateWithLifecycle()
+    // Re-checked on every visit: the owner may have switched sharing on or off in Jarvis meanwhile.
+    androidx.compose.runtime.LaunchedEffect(codeEntry) { codeEntry.refresh() }
     Column(Modifier.statusBarsPadding()) {
         SettingsContent(
             state = state,
@@ -79,6 +87,10 @@ fun IosSettingsScreen(
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     AccountsSections(accounts, home)
+                    if (codeShared) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                        CodeSection(openCode)
+                    }
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
                     Text("Diagnostics", style = MaterialTheme.typography.titleMedium)
                     OutlinedButton(onClick = openEngineCheck) { Text("Run the engine check") }
