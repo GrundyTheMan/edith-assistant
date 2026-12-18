@@ -84,6 +84,7 @@ class CodeViewModel(private val session: CodeSession) : ViewModel(), CodeActions
                 // A sheet about an approval the PC has moved on from is closed: answering it would only be refused.
                 val stale = current.confirm != null && screen.waitingNow()?.id != current.confirm.approvalId
                 _ui.value = current.copy(screen = screen, confirm = if (stale) null else current.confirm)
+                attemptOpen()
             }
         }
     }
@@ -91,8 +92,11 @@ class CodeViewModel(private val session: CodeSession) : ViewModel(), CodeActions
     /** The screen came on screen: start asking Jarvis. */
     fun attach() = session.attach()
 
-    /** The screen left: stop asking. */
-    fun detach() = session.detach()
+    /** The screen left: stop asking. A push tap that has not been carried out is forgotten: it must not fire on a later visit. */
+    fun detach() {
+        pendingOpen = null
+        session.detach()
+    }
 
     override fun draftChanged(text: String) {
         _ui.value = _ui.value.copy(draft = text)
@@ -259,6 +263,35 @@ class CodeViewModel(private val session: CodeSession) : ViewModel(), CodeActions
                 browsing = if (outcome.isSuccess) null else _ui.value.browsing,
                 message = outcome.exceptionOrNull()?.message ?: outcome.getOrNull()?.message
             )
+        }
+    }
+
+    // ---- A push tap (C77 part 4) ----
+
+    /**
+     * A tap on a Code push: open [id] on the PC's Code page. A tap that arrives before the screen could ask (a cold
+     * launch, when Jarvis has not answered yet) waits for the first answer; when the named session is already the
+     * live one, nothing is sent.
+     */
+    fun openSession(id: String) {
+        if (id.isBlank()) return
+        pendingOpen = id
+        attemptOpen()
+    }
+
+    private var pendingOpen: String? = null
+
+    private fun attemptOpen() {
+        val id = pendingOpen ?: return
+        // No Jarvis to ask (not paired, or not sharing Code): the tap is dropped, not kept for whenever one appears.
+        val screen = _ui.value.screen
+        if (screen is CodeScreenState.NoJarvis || screen is CodeScreenState.NotShared) { pendingOpen = null; return }
+        if (session.routes() == null) return   // Jarvis has not answered yet: the collector tries again when the screen settles
+        pendingOpen = null
+        if ((session.state.value as? CodeScreenState.Live)?.view?.sessionId == id) return
+        viewModelScope.launch {
+            val outcome = session.command(CodeCommand.Open(id))
+            _ui.value = _ui.value.copy(message = outcome.exceptionOrNull()?.message ?: outcome.getOrNull()?.message)
         }
     }
 

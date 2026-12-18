@@ -82,6 +82,7 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
         bundleId = platform.Foundation.NSBundle.mainBundle.bundleIdentifier ?: "",
         scope = app.container.appScope,
         printerKinds = app.alertPrefs.printerKinds,
+        codeKinds = app.alertPrefs.codeKinds,
     ).also { it.run() }
     return ComposeUIViewController {
         EdithTheme {
@@ -91,6 +92,11 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                 val printerVm = viewModel { com.edith.app.printer.ui.PrinterViewModel(app.printerSession, app.printerPrefs, app.container.clock) }
                 var showPrinter by rememberSaveable { mutableStateOf(false) }
                 var showCheck by rememberSaveable { mutableStateOf(false) }
+                // Code (C77, Remote Control): the session running on the PC's Code page, driven from here. Settings → Code opens it,
+                // and so does a tap on a Code push, which opens the session the push names.
+                val codeVm = viewModel { com.edith.app.code.ui.CodeViewModel(app.codeSession) }
+                var showCode by rememberSaveable { mutableStateOf(false) }
+                val codeEntryVm = viewModel { com.edith.app.ui.settings.CodeEntryViewModel { app.accounts.jarvisConnection() } }
                 // The last crash report (D58): the banner at the top, and Settings → About keeps it until it is dismissed. Edith is "in front" between
                 // start and stop; a run that ends there without a report is told as a crash.
                 var crashReport by remember { mutableStateOf(crashAtLaunch) }
@@ -114,6 +120,9 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                 val printerBanners by app.printerAlerts.banners.collectAsState()
                 val printerTaps by ApplePush.printerTapped.collectAsState()
                 androidx.compose.runtime.LaunchedEffect(printerTaps) { if (printerTaps > 0) { showPrinter = true; app.printerAlerts.dismissAll() } }
+                // A tap on a Code push opens the Code screen, on the session the push names (C77 part 4). 4 is the Settings tab; the Code screen takes its place, as the engine check does.
+                val codeTaps by ApplePush.codeTapped.collectAsState()
+                androidx.compose.runtime.LaunchedEffect(codeTaps) { if (codeTaps > 0) { tab = 4; showCode = true; ApplePush.codeSession.value?.let { codeVm.openSession(it) } } }
                 val settingsVm = viewModel { com.edith.app.settings.SettingsViewModel(app.settings, app.container.modelCatalog, app.container.ollama, app.container.modelSelection, object : com.edith.app.core.permissions.LocalNetworkAccess { override fun isGranted() = true }, com.edith.app.settings.AtsPlainHttpRule) }
                 val webSearchVm = viewModel { com.edith.app.ui.settings.WebSearchSettingsViewModel(app.container.webSearchSetup, app.container.ollamaWeb) }
                 val attachmentsVm = viewModel { com.edith.app.ui.settings.AttachmentSettingsViewModel(app.settings, app.container.retention) }
@@ -161,15 +170,21 @@ fun MainViewController(rtc: SwiftRtcFactory?): UIViewController {
                             2 -> IosCalendarScreen(calendarVm, { todoVm() }, openMore = { tab = 4 })
                             3 -> IosMailScreen(mailVm, openMore = { tab = 4 })
                             TAB_TODAY -> IosTodayScreen(calendarVm, todoVm(), mailVm, todayVm, app.home, catchUp, app.container.clock, openCalendar = { tab = 2 }, openMail = { tab = 3 }, openHome = { tab = 1 })
-                            else -> if (showCheck) Column {
-                                androidx.compose.material3.TextButton(onClick = { showCheck = false }, modifier = Modifier.statusBarsPadding()) { Text("‹ Settings") }
-                                EngineCheckScreen(check)
-                            } else IosSettingsScreen(
-                                settingsVm, webSearchVm, attachmentsVm, app.settings, app.speech, app.accounts, app.home, app.alertPrefs, push,
-                                edithVersion = (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String) ?: "",
-                                openEngineCheck = { showCheck = true },
-                                crashReport = crashReport,
-                            )
+                            else -> when {
+                                showCode -> IosCodeScreen(codeVm, onBack = { showCode = false })
+                                showCheck -> Column {
+                                    androidx.compose.material3.TextButton(onClick = { showCheck = false }, modifier = Modifier.statusBarsPadding()) { Text("‹ Settings") }
+                                    EngineCheckScreen(check)
+                                }
+                                else -> IosSettingsScreen(
+                                    settingsVm, webSearchVm, attachmentsVm, app.settings, app.speech, app.accounts, app.home, app.alertPrefs, push,
+                                    codeEntry = codeEntryVm,
+                                    openCode = { showCode = true },
+                                    edithVersion = (platform.Foundation.NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleShortVersionString") as? String) ?: "",
+                                    openEngineCheck = { showCheck = true },
+                                    crashReport = crashReport,
+                                )
+                            }
                         }
                         // New camera alerts while the app is open, over whatever tab is showing.
                         Column(Modifier.align(androidx.compose.ui.Alignment.TopCenter)) {

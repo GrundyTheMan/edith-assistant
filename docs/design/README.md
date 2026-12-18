@@ -113,6 +113,7 @@ design in the same PR, or ask the owner.
 | [C74](chunks/C74-ios-philips-lock.md) | Philips lock on iOS | 9 iOS (Expo) | C48 | Not needed: the lock works through Alexa (C54), confirmed by the owner 2026-11-20 (D38) |
 | [C75](chunks/C75-ios-standalone-builds.md) | **Stage 3: standalone builds, TestFlight, OTA updates** on iOS | 9 iOS (Expo) | C58 | Design |
 | [C76](chunks/C76-ios-parity-audit.md) | Parity audit and polish on iOS | 9 iOS (Expo) | all | Pass 1 done (parity table, code audit); the owner's walk and the device checks are open |
+| [C77](chunks/C77-code-remote.md) | Remote Control: driving the Code session running on the PC from the phone | 10 Remote Control | C38 | Built (branch `c77-code-remote`): the shared feed and screen, the Android wiring, the iPhone shell and push for a closed app; not yet run on a device against a real Jarvis |
 
 ### State of the build (written at the 2026-10-29 handoff, kept up to date since)
 - `master` has the design and the C01 skeleton with its build/deploy tooling (`05-environment.md` §2, §6). Tag

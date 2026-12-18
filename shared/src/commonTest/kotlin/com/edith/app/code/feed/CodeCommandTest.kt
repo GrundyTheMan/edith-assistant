@@ -29,7 +29,7 @@ class CodeCommandTest {
         )
     }
 
-    @Test fun `an answer sends its text, and a skipped question says so`() {
+    @Test fun `an answer sends its text and a skipped question says so`() {
         assertEquals(
             """{"requestId":"req-00000001","command":{"type":"answer","questionId":"q1","answer":"the blue one"}}""",
             body(CodeCommand.Answer("q1", "the blue one"))
@@ -54,12 +54,14 @@ class CodeCommandTest {
         assertEquals("""{"minutes":45}""", armRequestBody(45))
     }
 
-    @Test fun `the type of a command is its name, for logs that must not carry contents`() {
+    @Test fun `the type of a command is its name for logs that must not carry contents`() {
         assertEquals("send", CodeCommand.Send("a secret message").type)
         assertEquals("approve", CodeCommand.Approve("secret-id", "approve").type)
         assertEquals("stop", CodeCommand.Stop.type)
     }
 
+    // `assert` with a message is experimental on Kotlin/Native (the JVM has no such marker).
+    @OptIn(kotlin.experimental.ExperimentalNativeApi::class)
     @Test fun `a request id is within the length Jarvis allows and never repeats`() {
         val seen = mutableSetOf<String>()
         repeat(500) {

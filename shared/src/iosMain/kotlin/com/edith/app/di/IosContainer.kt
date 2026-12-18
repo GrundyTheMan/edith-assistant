@@ -125,6 +125,8 @@ class IosApp(
     val printerAlerts: com.edith.app.alerts.ForegroundPrinterAlerts,
     /** The Home printer tile's Camera button: live video through Jarvis. */
     val printerLive: com.edith.app.printer.feed.PrinterLive,
+    /** The Code page's data (C77, Remote Control): the session open on the PC's Code page, driven from the phone. */
+    val codeSession: com.edith.app.code.feed.CodeSession,
 )
 
 /**
@@ -160,6 +162,7 @@ fun createIosApp(ringPeers: com.edith.app.ring.RingPeerFactory? = null): IosApp 
     val printer = PrinterService(secrets, MoonrakerApi(clients.ktorPlain), SystemClock)
     val alexa = AlexaService(secrets, AlexaApi(lazy { clients.alexaClient() }), SystemClock)
     val printerFeed = PrinterFeed { accounts.jarvisConnection() }
+    val codeFeed = com.edith.app.code.feed.CodeFeed { accounts.jarvisConnection() }
     val printerPrefs = DataStorePrinterPrefs(settings.store)
     val ring = RingService(secrets, RingApi(clients.ktorSecure), SystemClock, rtc = ringPeers?.let { com.edith.app.ring.PeerRingLive(it) })   // live view only when the Swift shell supplied WebRTC (K4.18)
     val blink = BlinkService(secrets, BlinkApi(lazy { clients.blinkClient() }), SystemClock, live = BlinkStreamRunner(NsBlinkTransportFactory()))
@@ -202,6 +205,7 @@ fun createIosApp(ringPeers: com.edith.app.ring.RingPeerFactory? = null): IosApp 
     )
     container.appScope.launch { accounts.load() }   // connects and quietly checks every saved account
     val printerSession = PrinterSession(printerFeed, SystemClock, container.appScope)
+    val codeSession = com.edith.app.code.feed.CodeSession(codeFeed, SystemClock, container.appScope)
     val alertPrefs = com.edith.app.alerts.DataStoreAlertPrefs(settings.store)
     val alerts = com.edith.app.alerts.ForegroundAlerts({ id, since -> home.activity(id, since) }, alertPrefs, SystemClock, container.appScope).also { it.start() }
     container.appScope.launch { printer.load() }   // picks up a saved printer
@@ -255,7 +259,7 @@ fun createIosApp(ringPeers: com.edith.app.ring.RingPeerFactory? = null): IosApp 
         end = { platform.UIKit.UIApplication.sharedApplication.endBackgroundTask(it as ULong) },
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Main),
     )
-    return IosApp(container, secrets, settings, registry, IosAttachmentIntake("$dir/pending", AppDispatchers.Default), attachmentStore, accounts, home, printerSession, printerPrefs, alerts, alertPrefs, speech, voiceMemos, com.edith.app.attachments.IosAttachmentPlayer { speech.stop() }, com.edith.app.voice.capture.IosSpeechInput(), handsFree, com.edith.app.accounts.mail.MailRanker(container.ollama, com.edith.app.accounts.mail.MailRatingStore("$dir/${com.edith.app.accounts.mail.MailRatingStore.FILE_NAME}")), com.edith.app.today.DataStoreTodayPrefs(settings.store), com.edith.app.alerts.ForegroundPrinterAlerts(com.edith.app.alerts.PrinterAlertWatcher(printerFeed, SystemClock), alertPrefs, container.appScope).also { it.start() }, com.edith.app.printer.feed.PrinterLive(printerFeed))
+    return IosApp(container, secrets, settings, registry, IosAttachmentIntake("$dir/pending", AppDispatchers.Default), attachmentStore, accounts, home, printerSession, printerPrefs, alerts, alertPrefs, speech, voiceMemos, com.edith.app.attachments.IosAttachmentPlayer { speech.stop() }, com.edith.app.voice.capture.IosSpeechInput(), handsFree, com.edith.app.accounts.mail.MailRanker(container.ollama, com.edith.app.accounts.mail.MailRatingStore("$dir/${com.edith.app.accounts.mail.MailRatingStore.FILE_NAME}")), com.edith.app.today.DataStoreTodayPrefs(settings.store), com.edith.app.alerts.ForegroundPrinterAlerts(com.edith.app.alerts.PrinterAlertWatcher(printerFeed, SystemClock), alertPrefs, container.appScope).also { it.start() }, com.edith.app.printer.feed.PrinterLive(printerFeed), codeSession)
 }
 
 /** The app's private folder for data, made on first use. */

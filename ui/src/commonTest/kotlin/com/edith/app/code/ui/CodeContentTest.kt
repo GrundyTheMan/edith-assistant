@@ -81,7 +81,7 @@ class CodeContentTest {
         onNodeWithTag("connecting").assertIsDisplayed()
     }
 
-    @Test fun `away shows why, and the last messages`() = runComposeUiTest {
+    @Test fun `away shows why and the last messages`() = runComposeUiTest {
         show(CodeUi(screen = CodeScreenState.JarvisAway(view(watching, messages = listOf(WireMessage(0, CodeRoles.USER, "hello"))), "Edith can't reach Jarvis.")))
         onNodeWithTag("jarvis-away").assertTextContains("can't reach", substring = true)
         onNodeWithTag("user-message").assertTextContains("hello", substring = true)
@@ -97,7 +97,7 @@ class CodeContentTest {
         onNodeWithTag("send-hint").assertIsDisplayed()
     }
 
-    @Test fun `a phone that is allowed but not armed is offered control, and asked first`() = runComposeUiTest {
+    @Test fun `a phone that is allowed but not armed is offered control and asked first`() = runComposeUiTest {
         val taps = Taps()
         show(live(allowed), taps)
         onAllNodesWithTag("message-box").assertCountEquals(0)
@@ -105,7 +105,7 @@ class CodeContentTest {
         assertEquals(listOf("askArm"), taps.log)
     }
 
-    @Test fun `the question says how long control lasts, and yes or no is the owner's`() = runComposeUiTest {
+    @Test fun `the question says how long control lasts and yes or no is the owner's`() = runComposeUiTest {
         val taps = Taps()
         show(live(allowed).copy(askingArm = true), taps)
         onNodeWithTag("arm-question").assertTextContains("30 minutes", substring = true)
@@ -114,7 +114,7 @@ class CodeContentTest {
         assertEquals(listOf("arm:null", "cancelArm"), taps.log)
     }
 
-    @Test fun `armed shows the time left, the message box and Turn off`() = runComposeUiTest {
+    @Test fun `armed shows the time left the message box and Turn off`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving), taps)
         onNodeWithTag("armed").assertTextContains("12 min left", substring = true)
@@ -129,7 +129,7 @@ class CodeContentTest {
         onAllNodesWithTag("message-box").assertCountEquals(0)
     }
 
-    @Test fun `typing and sending go to the actions, and Send waits for text`() = runComposeUiTest {
+    @Test fun `typing and sending go to the actions and Send waits for text`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving), taps)
         onNodeWithTag("send").assertIsNotEnabled()
@@ -159,14 +159,14 @@ class CodeContentTest {
 
     // ---- What the agent waits for ----
 
-    @Test fun `an approval cannot be answered until control is on, and says so`() = runComposeUiTest {
+    @Test fun `an approval cannot be answered until control is on and says so`() = runComposeUiTest {
         show(live(allowed, waiting = command()))
         onNodeWithTag("approve").assertIsNotEnabled()
         onNodeWithTag("deny").assertIsNotEnabled()
         onNodeWithTag("control-hint").assertTextContains("Turn on control", substring = true)
     }
 
-    @Test fun `with control on, Approve and Deny ask for the approval they were shown`() = runComposeUiTest {
+    @Test fun `with control on Approve and Deny ask for the approval they were shown`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving, waiting = command()), taps)
         onNodeWithTag("approve").assertIsEnabled().performClick()
@@ -174,7 +174,7 @@ class CodeContentTest {
         assertEquals(listOf("decide:a1:true", "decide:a1:false"), taps.log)
     }
 
-    @Test fun `an approval shows the command, and a diff for an edit`() = runComposeUiTest {
+    @Test fun `an approval shows the command and a diff for an edit`() = runComposeUiTest {
         show(live(driving, waiting = edit()))
         onNodeWithTag("approval-summary").assertTextContains("src/a.ts", substring = true)
         onNodeWithTag("approval-diff").assertTextContains("+new", substring = true)
@@ -201,7 +201,7 @@ class CodeContentTest {
         assertEquals(listOf("cancelConfirm", "confirm"), taps.log)
     }
 
-    @Test fun `a question with choices offers each, and Skip`() = runComposeUiTest {
+    @Test fun `a question with choices offers each and Skip`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving, waiting = asking(listOf("a", "b"))), taps)
         onAllNodesWithTag("option").assertCountEquals(2)
@@ -236,7 +236,7 @@ class CodeContentTest {
         onNodeWithTag("tool-output", useUnmergedTree = true).assertTextContains("ok", substring = true)
     }
 
-    @Test fun `a note and a role Jarvis added later are shown quietly, not dropped`() = runComposeUiTest {
+    @Test fun `a note and a role Jarvis added later are shown quietly not dropped`() = runComposeUiTest {
         show(live(driving, messages = listOf(WireMessage(0, CodeRoles.NOTE, "a hook said hi"), WireMessage(1, "robot", "from the future"))))
         onAllNodesWithTag("note").assertCountEquals(2)
     }
@@ -264,14 +264,14 @@ class CodeContentTest {
         assertEquals(listOf("read:a"), taps.log)
     }
 
-    @Test fun `the Sessions button opens the list, and is not offered while browsing`() = runComposeUiTest {
+    @Test fun `the Sessions button opens the list and is not offered while browsing`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving), taps)
         onNodeWithTag("sessions").performClick()
         assertEquals(listOf("openSessions"), taps.log)
     }
 
-    @Test fun `browsing shows the list, the back arrow goes up`() = runComposeUiTest {
+    @Test fun `browsing shows the list and the back arrow goes up`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving).copy(browsing = Browsing(rows)), taps)
         onAllNodesWithTag("session-row").assertCountEquals(2)
@@ -288,7 +288,7 @@ class CodeContentTest {
     private fun reading(live: Boolean = false, more: Boolean = false) =
         Reading("a", "Old one", "jarvis", "qwen3", live, listOf(WireMessage(5, CodeRoles.USER, "earlier")), 6, more)
 
-    @Test fun `reading a session shows its messages, and older ones on request`() = runComposeUiTest {
+    @Test fun `reading a session shows its messages and older ones on request`() = runComposeUiTest {
         val taps = Taps()
         show(live(driving).copy(browsing = Browsing(rows, reading = reading(more = true))), taps)
         onNodeWithTag("user-message").assertTextContains("earlier", substring = true)
@@ -301,7 +301,7 @@ class CodeContentTest {
         onAllNodesWithTag("load-older").assertCountEquals(0)
     }
 
-    @Test fun `Open on PC needs control, and says so without it`() = runComposeUiTest {
+    @Test fun `Open on PC needs control and says so without it`() = runComposeUiTest {
         show(live(allowed).copy(browsing = Browsing(rows, reading = reading())))
         onNodeWithTag("open-on-pc").assertIsNotEnabled()
         onNodeWithTag("open-hint").assertIsDisplayed()
@@ -314,7 +314,7 @@ class CodeContentTest {
         assertEquals(listOf("openOnPc:a"), taps.log)
     }
 
-    @Test fun `the live session cannot be opened again, it says it is live`() = runComposeUiTest {
+    @Test fun `the live session cannot be opened again it says it is live`() = runComposeUiTest {
         show(live(driving).copy(browsing = Browsing(rows, reading = reading(live = true))))
         onNodeWithTag("already-live").assertIsDisplayed()
         onAllNodesWithTag("open-on-pc").assertCountEquals(0)
