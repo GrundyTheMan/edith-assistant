@@ -62,6 +62,8 @@ object LenientLong : KSerializer<Long> {
     val tasks: List<SharedTasks> = emptyList(),
     /** The 3D printer (C39): absent when the owner doesn't share it, or Jarvis is too old to know it. */
     val printer: com.edith.app.printer.feed.SharedPrinter? = null,
+    /** Remote Control (C77): absent when this Jarvis has no Remote Control, or the owner doesn't share Code sessions. */
+    val code: com.edith.app.code.feed.SharedCode? = null,
 )
 
 @Serializable data class Page<T>(val items: List<T> = emptyList(), val more: Boolean = false)

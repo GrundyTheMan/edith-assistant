@@ -266,8 +266,9 @@ private fun Bubble(id: Long?, mine: Boolean, maxBubbleWidth: Dp, modifier: Modif
     }
 }
 
+/** Markdown as the chat draws it. `internal` so the Code screen (C77) shows a session's messages the same way. */
 @Composable
-private fun MarkdownText(markdown: String) {
+internal fun MarkdownText(markdown: String) {
     val linkColor = MaterialTheme.colorScheme.primary
     val codeBackground = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.12f)
     val blocks = remember(markdown, linkColor, codeBackground) { renderMarkdown(markdown, linkColor, codeBackground) }

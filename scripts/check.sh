@@ -7,8 +7,8 @@ start_log check "$@"
 scripts/fetch-sherpa.sh
 
 step "Build + unit tests + lint"
-# :ui:jvmTest = the shared screens' UI tests on the desktop (K3.0).
-gradle clean assembleDebug testDebugUnitTest lintDebug :ui:jvmTest
+# :ui:jvmTest = the shared screens' UI tests on the desktop (K3.0); :shared:jvmTest = the shared logic's own tests (the Code feed's merge and session are only here).
+gradle clean assembleDebug testDebugUnitTest lintDebug :ui:jvmTest :shared:jvmTest
 
 # Gradle prints no warning count, so say it here: "lint clean" in a PR has to match this line (04-lessons L40).
 lint_report=app/build/reports/lint-results-debug.txt
