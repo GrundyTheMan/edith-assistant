@@ -38,6 +38,7 @@ import androidx.navigation.compose.rememberNavController
 import com.edith.app.chat.ui.ChatScreen
 import com.edith.app.home.ui.HomeScreen
 import com.edith.app.printer.ui.PrinterScreen
+import com.edith.app.code.ui.CodeScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.edith.app.ui.components.VoiceBanner
@@ -46,6 +47,9 @@ import com.edith.app.ui.settings.SettingsScreen
 
 /** The route of the Printer page (C39). */
 private const val PRINTER_ROUTE = "printer"
+
+/** The route of the Code page (C77, Remote Control). */
+private const val CODE_ROUTE = "code"
 
 private val Destination.icon: ImageVector
     get() = when (this) {
@@ -169,7 +173,9 @@ fun EdithNavHost(banner: @Composable () -> Unit = {}) {
                     },
                 )
             }
-            composable(Destination.Settings.route) { SettingsScreen() }
+            // The Code page (C77): the session open on the PC's Code page, driven from here. Reached from Settings; back returns.
+            composable(CODE_ROUTE) { CodeScreen(onBack = { navController.popBackStack() }) }
+            composable(Destination.Settings.route) { SettingsScreen(onOpenCode = { navController.navigate(CODE_ROUTE) { launchSingleTop = true } }) }
         }
     }
 }

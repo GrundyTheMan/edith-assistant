@@ -425,6 +425,10 @@ class AppContainer(val app: Application) {
     val todayPrefs: com.edith.app.today.TodayPrefs by lazy { com.edith.app.today.DataStoreTodayPrefs(settingsStore.store) }
     internal val printerSession: com.edith.app.printer.feed.PrinterSession by lazy { com.edith.app.printer.feed.PrinterSession(printerFeed, clock, appScope) }
 
+    /** Code sessions on the paired PC (C77, Remote Control): the one session the Code screen uses. */
+    internal val codeFeed: com.edith.app.code.feed.CodeFeed by lazy { com.edith.app.code.feed.CodeFeed { accounts.jarvisConnection() } }
+    internal val codeSession: com.edith.app.code.feed.CodeSession by lazy { com.edith.app.code.feed.CodeSession(codeFeed, clock, appScope) }
+
     /**
      * The smart home (C25, D10): every connected service's devices, the home tools and the Home tab. Debug builds add
      * the Demo home's fake backend behind a switch in Settings → Home; release builds have none.

@@ -115,6 +115,9 @@ class JarvisConnection internal constructor(
     /** What Jarvis last said about the printer: null when it isn't shared (or this Jarvis doesn't know it). */
     val printerInfo: com.edith.app.printer.feed.SharedPrinter? get() = shared?.printer
 
+    /** What Jarvis last said about Code sessions (C77): null when they aren't shared, or this Jarvis has no Remote Control. */
+    val codeInfo: com.edith.app.code.feed.SharedCode? get() = shared?.code
+
     /** Whether this phone is paired at all (a saved link), without asking Jarvis. */
     val isPaired: Boolean get() = link != null
 
@@ -124,9 +127,25 @@ class JarvisConnection internal constructor(
      * page can tell "not shared" from "the PC is off".
      */
     suspend fun refreshShared(): Outcome<com.edith.app.printer.feed.SharedPrinter?> {
+        return when (val r = refreshEverything()) {
+            is Outcome.Success -> Outcome.Success(r.value.printer)
+            is Outcome.Failure -> r
+        }
+    }
+
+    /** Asks Jarvis what it shares again and returns the Code sessions entry (C77). Null when they aren't shared, or this Jarvis has no Remote Control. */
+    suspend fun refreshSharedCode(): Outcome<com.edith.app.code.feed.SharedCode?> {
+        return when (val r = refreshEverything()) {
+            is Outcome.Success -> Outcome.Success(r.value.code)
+            is Outcome.Failure -> r
+        }
+    }
+
+    /** Asks Jarvis what it shares and keeps the answer, for [refreshShared] and [refreshSharedCode] to pick an entry from. */
+    private suspend fun refreshEverything(): Outcome<Shared> {
         if (link == null) link = secrets.get(AccountSecrets.jarvisLink(id))?.let { runCatching { feedJson.decodeFromString(JarvisLink.serializer(), it) }.getOrNull() }
         return when (val r = api.get("shared", emptyMap(), Shared.serializer())) {
-            is Outcome.Success -> { shared = r.value; Outcome.Success(r.value.printer) }
+            is Outcome.Success -> { shared = r.value; Outcome.Success(r.value) }
             is Outcome.Failure -> r
         }
     }

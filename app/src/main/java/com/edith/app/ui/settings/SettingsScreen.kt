@@ -45,8 +45,12 @@ fun SettingsScreen(
     handsFree: HandsFreeSettingsViewModel = viewModel(factory = HandsFreeSettingsViewModel.Factory),
     attachments: AttachmentSettingsViewModel = viewModel(factory = AttachmentSettingsViewModelFactory),
     accounts: AccountsViewModel = viewModel(factory = AccountsViewModel.Factory),
+    codeEntry: CodeEntryViewModel = viewModel(factory = CodeEntryViewModelFactory),
+    /** Opens the Code page (C77, Remote Control): the session running on the PC's Code page. */
+    onOpenCode: () -> Unit = {},
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    val codeShared by codeEntry.shared.collectAsStateWithLifecycle()
     val crashReport by crash.report.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val requestPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -56,6 +60,7 @@ fun SettingsScreen(
     // Re-check on every return to the screen (the owner may have changed it in Android settings).
     LifecycleResumeEffect(Unit) {
         vm.refreshPermission()
+        codeEntry.refresh()
         onPauseOrDispose { }
     }
     // Ask once, automatically, the first time the screen needs it (04-lessons L23).
@@ -96,6 +101,10 @@ fun SettingsScreen(
             AccountsSection(accounts)
             HorizontalDivider(Modifier.padding(vertical = 8.dp))
             HomeSection()
+            if (codeShared) {
+                HorizontalDivider(Modifier.padding(vertical = 8.dp))
+                CodeSection(onOpenCode)
+            }
         },
     )
 }
