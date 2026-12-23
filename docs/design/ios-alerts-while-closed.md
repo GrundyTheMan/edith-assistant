@@ -1,6 +1,6 @@
 # Camera alerts while Edith is closed (iPhone), through Jarvis
 
-**Status: proposed, 2026-11-26. Nothing in this document is built.** Option B of C72, redone for the shared Kotlin app (the C72 text was written for the Expo app). Jarvis's half is
+**Status: built on both sides (Jarvis PR 38; Edith's `alerts/push/PushRegistration.kt` and `iosApp/PushBridge.swift`); delivery to the owner's phone is not verified. Proposed 2026-11-26.** Option B of C72, redone for the shared Kotlin app (the C72 text was written for the Expo app). Jarvis's half is
 [`jarvis-push-spec.md`](jarvis-push-spec.md). Decision D31 (A now, B if wanted) is superseded: the owner asked for B on 2026-11-26.
 
 ## Why

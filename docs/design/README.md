@@ -28,7 +28,7 @@ design in the same PR, or ask the owner.
 >
 > **Planned (2026-11-21): one shared Kotlin codebase for Android and iPhone.** [`kmp-transition.md`](kmp-transition.md) is the detailed plan (phases, work packages K0-K5, gates, decisions D40-D47, risks). It is **proposed**, not started: until its first gate (G0) the Expo app below stays the iPhone app and nothing in `app/` changes.
 
-> **Working on the iOS app (`ios-app/`)?** Read [`ios-roadmap.md`](ios-roadmap.md) first: it holds the rules for iOS agents, a guide to the code, what Expo Go can and cannot do, the build order and the owner decisions D28–D37. Chunks C40–C47 are built; C48–C76 are designed.
+> **Working on the iOS app (`ios-app/`)?** Read [`ios-roadmap.md`](ios-roadmap.md) first: it holds the rules for iOS agents, a guide to the code, what Expo Go can and cannot do, the build order and the owner decisions D28–D37. **The Expo app is frozen (D46): the shared Kotlin app has replaced it ([`kmp-handoff.md`](kmp-handoff.md)), so a chunk in C58–C76 marked "Design" below may already exist there; check [`kmp-parity-audit.md`](kmp-parity-audit.md) first.** Chunks C40–C47 are built; C48–C76 are designed.
 
 ## Chunks
 
@@ -67,7 +67,7 @@ design in the same PR, or ask the owner.
 | [C29](chunks/C29-blink.md) | Blink cameras (fragile; clips) | 8 | C25 | Built; verified live on Andarium 2026-11-15 (sign-in, cameras, clips, snapshots) with the VPN off; live view is C32 |
 | [C30](chunks/C30-alexa.md) | Alexa devices: Jarvis's full control, thermostats and locks too (fragile, D19) | 8 | C25 | Built: sign-in, devices, states (part 1, merged) and commands (part 2). The owner's first sign-in and live commands are open |
 | [C31](chunks/C31-philips-lock.md) | Philips smart lock (fragile; unlock needs the owner's OK) | 8 | C25 | Design |
-| [C32](chunks/C32-live-view.md) | Live camera view and camera wall (Ring, Blink) | 8 | C27, C29 | Built on branch `c32-live-view` (not merged): Blink (seen on the emulator with a made-up stream) and Ring (WebRTC; nothing has run a real call) live view with a Live button. The camera wall and the chat button remain |
+| [C32](chunks/C32-live-view.md) | Live camera view and camera wall (Ring, Blink) | 8 | C27, C29 | Built and merged: Blink (seen on the emulator with a made-up stream) and Ring (WebRTC; nothing has run a real call) live view with a Live button. The camera wall and the chat button remain |
 | [C33](chunks/C33-camera-alerts.md) | Camera alerts: doorbell, person, motion notifications | 8 | C27, C29 | Built: Ring and Blink alerts from a foreground service every 45 s (D24), with a picture and tap-to-Clips; the owner's live check with a real doorbell and camera is open |
 | [C34](chunks/C34-printer.md) | 3D printer card (Moonraker) | 8 | C25 | Built (the owner's check against the real printer is open) |
 | [C35](chunks/C35-google-tasks.md) | To-dos: Google Tasks, as in Jarvis (D20) | 7 Accounts | C22, C08, C03 | Done |
@@ -101,7 +101,7 @@ design in the same PR, or ask the owner.
 | [C63](chunks/C63-ios-microsoft.md) | Microsoft account on iOS (Outlook mail and calendar) | 9 iOS (Expo) | C60, C61 | Design |
 | [C64](chunks/C64-ios-icloud-calendar.md) | iCloud on iOS, part 1: calendar over CalDAV | 9 iOS (Expo) | C60 | Design |
 | [C65](chunks/C65-ios-icloud-mail.md) | iCloud on iOS, part 2: mail over IMAP/SMTP (sockets) | 9 iOS (Expo) | C61, C64 | Design |
-| [C66a](chunks/C66a-ios-jarvis-connection.md) | The Jarvis connection on iOS: pairing and the client (Expo Go, Tailscale certificate, D39) | 9 iOS (Expo) | C48 | Built against a pretend Jarvis; the real check needs the Jarvis change (`jarvis-tailscale-listener-spec.md`) |
+| [C66a](chunks/C66a-ios-jarvis-connection.md) | The Jarvis connection on iOS: pairing and the client (Expo Go, Tailscale certificate, D39) | 9 iOS (Expo) | C48 | Built against a pretend Jarvis; the Jarvis change (`jarvis-tailscale-listener-spec.md`) is built, the real check is the owner's |
 | [C66b](chunks/C66-ios-jarvis-work-account.md) | Work account through Jarvis on iOS (mail, calendar, to-dos) | 9 iOS (Expo) | C66a, C58, C60–C62 | Design |
 | [C67](chunks/C67-ios-jarvis-printer.md) | The 3D printer through Jarvis on iOS (Printer page, Controls, chat) | 9 iOS (Expo) | C66a, C55 | In progress (Expo Go, D39): E1 wire, E2 client, E3 session, E4 page skeleton with the Status card E5 the read-only cards E6 the Home/chat fallback (stage 1), E7 Controls with the confirm flow E8 the cards' controls, E9 macros and the console input and E10 `printer_control` in chat built (stages 1 and 2 done; unchecked against a real Jarvis) |
 | [C68](chunks/C68-ios-audio-attachments.md) | Audio files as attachments on iOS | 9 iOS (Expo) | C58 | Design |
@@ -113,7 +113,7 @@ design in the same PR, or ask the owner.
 | [C74](chunks/C74-ios-philips-lock.md) | Philips lock on iOS | 9 iOS (Expo) | C48 | Not needed: the lock works through Alexa (C54), confirmed by the owner 2026-11-20 (D38) |
 | [C75](chunks/C75-ios-standalone-builds.md) | **Stage 3: standalone builds, TestFlight, OTA updates** on iOS | 9 iOS (Expo) | C58 | Design |
 | [C76](chunks/C76-ios-parity-audit.md) | Parity audit and polish on iOS | 9 iOS (Expo) | all | Pass 1 done (parity table, code audit); the owner's walk and the device checks are open |
-| [C77](chunks/C77-code-remote.md) | Remote Control: driving the Code session running on the PC from the phone | 10 Remote Control | C38 | Built (branch `c77-code-remote`): the shared feed and screen, the Android wiring, the iPhone shell and push for a closed app; not yet run on a device against a real Jarvis |
+| [C77](chunks/C77-code-remote.md) | Remote Control: driving the Code session running on the PC from the phone | 10 Remote Control | C38 | Built and merged: the shared feed and screen, the Android wiring, the iPhone shell and push for a closed app; not yet run on a device against a real Jarvis |
 
 ### State of the build (written at the 2026-10-29 handoff, kept up to date since)
 - `master` has the design and the C01 skeleton with its build/deploy tooling (`05-environment.md` §2, §6). Tag

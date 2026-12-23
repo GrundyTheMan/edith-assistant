@@ -3,7 +3,7 @@
 | | |
 |---|---|
 | Phase | 9 — iOS (Expo), Wave A′ (it needs **no development build**: decision D39) |
-| Status | **Built** against a pretend Jarvis; see "As built". The real check needs the Jarvis change (`jarvis-tailscale-listener-spec.md`), Tailscale HTTPS on, and the owner |
+| Status | **Built** against a pretend Jarvis; see "As built". The Jarvis change (`jarvis-tailscale-listener-spec.md`) is built (Jarvis PR 59); the real check needs Tailscale HTTPS on, and the owner |
 | Depends on | C48 (services, `SecretStore`, `secureFetch`) |
 | Unblocks | C67 (the printer through Jarvis), C66b (the work account through Jarvis), C72 option B (Jarvis sends the push) |
 | Runs in | **Expo Go**: ordinary HTTPS to a `*.ts.net` name with a publicly trusted certificate |
