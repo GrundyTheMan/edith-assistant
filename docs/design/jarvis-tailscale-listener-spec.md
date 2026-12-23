@@ -1,5 +1,7 @@
 # Jarvis: a second feed listener with a Tailscale certificate (for the iPhone)
 
+**Status: built in Jarvis (PR 59, merged 30 November 2026).** The check from the owner's iPhone is not recorded.
+
 **For:** the Jarvis agent (a change in the Jarvis repository, on top of `jarvis-feed-spec.md` as built and `jarvis-printer-feed-spec.md`).
 **Written by:** the Edith agent, 2026-11-20. **Decision:** D39 (`ios-roadmap.md`): the owner asked for the iPhone to reach Jarvis without a development build.
 **Read first:** `jarvis-feed-spec.md` parts 5 (transport), 6 (pairing) and 14 (as built), and this file's §0.

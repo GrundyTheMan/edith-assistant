@@ -1,6 +1,6 @@
 # Remote Control: the wire contract (Jarvis ↔ Edith)
 
-**Status: Jarvis's side is built; Edith's side is in progress.** Copied here from the Jarvis repository's `docs/plans/remote-01-contract.md`, the way `jarvis-feed-spec.md`
+**Status: built on both sides (Edith: [C77](chunks/C77-code-remote.md), merged); not yet run on a device against a real Jarvis.** Copied here from the Jarvis repository's `docs/plans/remote-01-contract.md`, the way `jarvis-feed-spec.md`
 and `jarvis-printer-feed-spec.md` live there. This is the one document both sides build to. If you must change the contract, change this file in the same pull request and say so in the report.
 
 It extends the existing feed (`docs/design/jarvis-feed-spec.md`, written to by `src/main/feed/` in Jarvis). **Everything in parts 5 and 6 of that spec still applies unchanged**: HTTPS only, private and Tailscale callers only,
