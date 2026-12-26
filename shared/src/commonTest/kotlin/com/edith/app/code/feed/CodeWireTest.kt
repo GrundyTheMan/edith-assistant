@@ -23,7 +23,7 @@ class CodeWireTest {
         assertEquals(1, a.queued)
     }
 
-    @Test fun `a reply's thinking is read, and is null when not sent`() {
+    @Test fun `a reply's thinking is read and is null when not sent`() {
         val a = live("""{"epoch":1,"rev":1,"sessionId":"s","messages":[{"index":0,"role":"assistant","text":"Done.","thinking":"Check first."},{"index":1,"role":"assistant","text":"Ok."}]}""")
         assertEquals("Check first.", a.messages[0].thinking)
         assertNull(a.messages[1].thinking)
