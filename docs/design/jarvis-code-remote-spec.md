@@ -32,6 +32,8 @@ interface WireMessage {
   index: number            // position in the session, from 0
   role: 'user' | 'assistant' | 'tool' | 'note'   // note = a message Jarvis added (a hook's output, a finished background job)
   text: string             // user/assistant text (at most 6000 characters; notes 500); '' for a tool
+  thinking?: string        // what the model thought before an assistant reply: only the 5 newest replies that have any
+                           // carry it, at most 4000 characters (the latest part, with `…` at the start when cut)
   at: number               // ms since 1970
   error?: string           // the model call failed (at most 500 characters)
   stopped?: boolean        // the reply was stopped by the user
@@ -139,7 +141,7 @@ The existing push registration (`POST /v1/push/register`, the push spec in the E
 3. **Both ends can type.** A message from the phone and one typed on the PC interleave like two messages typed in the PC's box; the phone sees the PC's through `live` and the PC sees the phone's tagged "from <phone name>".
 4. **Revisions are not message counts.** `rev` changes for anything (a streamed word, a status change). A phone uses `have` and `from` to know what to draw and `rev` only to know whether to ask again.
 5. **Contents are never logged on the Jarvis side**: not message text, commands, diffs, ids of approvals, titles. Logs say the route, the status, how many messages came back and how long it took (as the rest of the feed does). The phone does the same (no conversation text in release logs).
-6. **The snapshot is cut for size:** the last 60 messages only; text, outputs and diffs are cut at the limits in part 2 with `…` at the cut.
+6. **The snapshot is cut for size:** the last 60 messages only; text, thinking, outputs and diffs are cut at the limits in part 2 with `…` at the cut.
 7. **Time:** `at` is the PC's clock. This version sends no server time, so a phone shows times relative to its own clock and accepts small errors.
 
 ## 5. Changes to existing contracts

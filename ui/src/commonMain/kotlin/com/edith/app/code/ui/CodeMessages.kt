@@ -38,13 +38,26 @@ internal fun MessageRow(message: WireMessage) {
     Column(Modifier.fillMaxWidth().testTag("message")) {
         when (message.role) {
             CodeRoles.USER -> Text(message.text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("user-message"))
-            CodeRoles.ASSISTANT -> MarkdownText(message.text)
+            CodeRoles.ASSISTANT -> {
+                message.thinking?.takeIf { it.isNotBlank() }?.let { ThinkingRow(it) }
+                MarkdownText(message.text)
+            }
             CodeRoles.TOOL -> message.tool?.let { ToolRow(it.name, it.summary, it.status, it.diff, it.output) }
             // A note, and any role a newer Jarvis adds: shown quietly rather than dropped.
             else -> if (message.text.isNotBlank()) Text(message.text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("note"))
         }
         message.error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error, modifier = Modifier.testTag("message-error")) }
         if (message.stopped) Text("(stopped)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** The model's thinking, closed until tapped. It grows while the model is still at it. */
+@Composable
+private fun ThinkingRow(thinking: String) {
+    var open by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().testTag("thinking").clickable { open = !open }) {
+        Text(if (open) "Thinking · hide" else "Thinking · show", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("thinking-toggle"))
+        if (open) Text(thinking, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("thinking-text"))
     }
 }
 

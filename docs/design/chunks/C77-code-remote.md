@@ -24,6 +24,10 @@ The repository is a shared Kotlin codebase (`docs/design/kmp-transition.md`), so
 No new HTTP plumbing was needed: `JarvisApi` already has `exchange`, `getJson` and `postJson`, with the certificate pin and a **per-call** read timeout, which
 is what the long poll needs.
 
+## Thinking
+
+A reply's `thinking` (spec part 2) is shown above it, closed until tapped (`CodeMessages.kt`). Jarvis sends it with the newest few replies only.
+
 ## Work packages
 
 - **W1 — Wire and commands** (`CodeWire.kt`, `CodeCommand.kt`). Built.

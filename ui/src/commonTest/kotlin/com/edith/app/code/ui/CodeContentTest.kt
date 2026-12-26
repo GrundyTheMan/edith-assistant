@@ -69,6 +69,18 @@ class CodeContentTest {
     private fun live(c: CodeControlState, waiting: WireWaiting? = null, busy: Boolean = false, messages: List<WireMessage> = emptyList(), stale: Boolean = false) =
         CodeUi(screen = CodeScreenState.Live(view(c, waiting, busy, messages, stale)))
 
+    @Test fun `a reply's thinking opens when tapped`() = runComposeUiTest {
+        show(live(watching, messages = listOf(WireMessage(index = 0, role = CodeRoles.ASSISTANT, text = "Done.", thinking = "Check the tests first."))))
+        onAllNodesWithTag("thinking-text").assertCountEquals(0)
+        onNodeWithTag("thinking").performClick()
+        onNodeWithTag("thinking-text", useUnmergedTree = true).assertTextContains("Check the tests first.")
+    }
+
+    @Test fun `a reply without thinking has no thinking row`() = runComposeUiTest {
+        show(live(watching, messages = listOf(WireMessage(index = 0, role = CodeRoles.ASSISTANT, text = "Done."))))
+        onAllNodesWithTag("thinking").assertCountEquals(0)
+    }
+
     // ---- The states that have nothing to show ----
 
     @Test fun `no Jarvis and not shared say so`() = runComposeUiTest {
