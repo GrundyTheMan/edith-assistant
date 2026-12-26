@@ -1,6 +1,6 @@
 # C77 — Remote Control: driving a Code session on the PC from the phone
 
-**Status: built (branch `c77-code-remote`).** The contract is [`docs/design/jarvis-code-remote-spec.md`](../jarvis-code-remote-spec.md), copied from the Jarvis
+**Status: built and merged to master (18 December 2026).** The contract is [`docs/design/jarvis-code-remote-spec.md`](../jarvis-code-remote-spec.md), copied from the Jarvis
 repository's `docs/plans/remote-01-contract.md`. Jarvis's side is built and merged; this is Edith's.
 
 Jarvis runs the agent inside its Code page, so it cannot run the loop here — it hosts a **feed** and the phone drives it. Jarvis keeps a hub that the Code

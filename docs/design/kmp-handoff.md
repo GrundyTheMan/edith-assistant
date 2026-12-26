@@ -17,7 +17,7 @@ Read it before touching anything, then the plan's §4 (target architecture) and 
 | Phase 5 parity and retirement | not started; waits on the phone checks |
 
 **What the iPhone does not have yet** (full list with evidence: [`kmp-parity-audit.md`](kmp-parity-audit.md)): a wake word (paused) and its hands-free settings, and notifications while the app is closed (iOS allows them only with a push from a
-server: designed in `ios-alerts-while-closed.md`, Jarvis's side not built). Built but **never tried on a phone** (only Microsoft sign-in, mail and calendar have been): the live views for Blink and Ring, Edith's file cards and the full-screen photo (K4.21),
+server: see `ios-alerts-while-closed.md`; built on both sides since, delivery not verified). Built but **never tried on a phone** (only Microsoft sign-in, mail and calendar have been): the live views for Blink and Ring, Edith's file cards and the full-screen photo (K4.21),
 Google sign-in, the crash banner, a reply that keeps running after leaving the app, alerts, Alexa, Meross, the printer, Jarvis and iCloud mail. The client IDs for Google and Microsoft are in `iosApp/project.yml`.
 
 ## 2. The ground rules (read `AGENTS.md` too)
@@ -89,7 +89,7 @@ Then, in this order, none needing a decision unless noted:
    but the Android instrumented tests are not run in CI. They need the emulator, which wipes its app data: **ask the owner first.**
 2. **Live camera view on the iPhone.** Ring needs a WebRTC library (K0.6b probe), Blink needs a TLS socket to the stream server (its certificate is not checked, as on Android) and a way to
    play MPEG transport stream bytes (AVPlayer wants HLS or a file: a small local server or a segmenter). The seams are ready: `RingLive` and `BlinkLiveRunner` in `shared/`, `HomeOverlays.live` in `ui/`.
-3. **Notifications while the app is closed** (C72 option B): Jarvis sends a push. Needs a design with the owner (Apple push credentials, Jarvis's side).
+3. **Notifications while the app is closed** (C72 option B): Jarvis sends a push. Built on both sides since (`alerts/push/`, Jarvis PR 38); the check on the owner's phone is open.
 4. **The wake word** ("Hey Edith"): **paused by the owner, 2026-11-26.** The plan was ONNX Runtime with Android's three models, but Microsoft's ONNX Runtime Swift package and its download site disappeared in mid-November 2026 (cause unconfirmed; only unofficial mirrors remain), and no unofficial binary goes into the app. Talk stays. Reopen when Microsoft republishes an official package, or choose Apple's on-device speech. `WakeListener` is the seam, `TapWakeListener` the stand-in.
 5. **Phase 5**: retire the Expo app once the phone checks pass, remove the Android copies that the shared code replaced, update `AGENTS.md`'s design index.
 

@@ -1,6 +1,6 @@
 # Spec for Jarvis: push alerts to the owner's iPhone (Apple Push, APNs)
 
-**Status: proposed, 2026-11-26. Nothing in this document is built.** Written on Edith's side for the Jarvis agent, as `jarvis-feed-spec.md` and
+**Status: built on both sides (Jarvis PRs 38 and 57; Edith's `alerts/push/`); delivery to the owner's phone is not verified. Proposed 2026-11-26.** Written on Edith's side for the Jarvis agent, as `jarvis-feed-spec.md` and
 `jarvis-printer-feed-spec.md` were. Edith's half is in [`ios-alerts-while-closed.md`](ios-alerts-while-closed.md); read its "Why" first.
 Do not guess: the questions in §9 are the owner's to answer, and anything here that disagrees with what Jarvis really does is wrong here: say so and fix the spec.
 
