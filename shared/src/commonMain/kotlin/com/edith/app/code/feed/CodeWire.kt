@@ -70,6 +70,11 @@ data class WireMessage(
     val index: Int = -1,
     val role: String = CodeRoles.USER,
     val text: String = "",
+    /**
+     * What the model thought before an assistant reply. Jarvis sends it with its newest few replies only, at most 4000
+     * characters (the latest part); null otherwise, and from an older Jarvis.
+     */
+    val thinking: String? = null,
     /** Milliseconds since 1970; the PC's clock (spec 4.7). */
     val at: Long = 0,
     /** Set when the model call failed: at most 500 characters. */
